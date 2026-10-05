@@ -84,3 +84,32 @@ ipv4.tools.martuni.de, ipv6.tools.martuni.de {
 		reverse_proxy 127.0.0.1:8341
 	}
 }
+
+# Über http keine Weiterleitung für curl/wget: `curl tools.martuni.de` (ohne -L)
+# soll direkt die IP liefern. Alles andere → https.
+http://tools.martuni.de {
+	import noscan
+	@ip {
+		path /ip
+	}
+	@cli {
+		path /
+		not header User-Agent *Mozilla/*
+	}
+	handle @ip {
+		reverse_proxy 127.0.0.1:8341
+	}
+	handle @cli {
+		reverse_proxy 127.0.0.1:8341
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}
+
+http://ipv4.tools.martuni.de, http://ipv6.tools.martuni.de {
+	import noscan
+	header Cache-Control "no-store"
+	rewrite * /ip
+	reverse_proxy 127.0.0.1:8341
+}
