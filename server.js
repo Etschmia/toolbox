@@ -88,8 +88,21 @@ setInterval(() => {
 
 function clientIp(req) {
   const xff = req.headers['x-forwarded-for'];
-  return (xff ? String(xff).split(',')[0].trim() : req.socket.remoteAddress) || '?';
+  return ((xff ? String(xff).split(',')[0].trim() : req.socket.remoteAddress) || '?').replace(/^::ffff:/, '');
 }
+
+/* Kein Browser (curl, wget, httpie …)? Alle Browser senden „Mozilla/…“. */
+function isCli(req) { return !/Mozilla\//.test(req.headers['user-agent'] || ''); }
+
+/* Eigene IP als Text — für curl/wget auf / und für /ip */
+function sendIpText(req, res) {
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : clientIp(req) + '\n');
+}
+
+/* Die Statuszeile fragt die jeweils andere Adressfamilie über
+   ipv4.tools.martuni.de (nur A) bzw. ipv6.tools.martuni.de (nur AAAA) ab. */
+const IP_CORS_ORIGINS = ['https://tools.martuni.de', 'http://127.0.0.1:' + PORT, 'http://localhost:' + PORT];
 
 function sendJson(res, status, obj) {
   res.writeHead(status, {
@@ -125,6 +138,17 @@ const B64 = /^[A-Za-z0-9+/=_-]+$/;
 
 function handleApi(req, res) {
   const url = req.url.split('?')[0];
+
+  // GET /api/ip — eigene IP + Adressfamilie (für die Statuszeile)
+  if (req.method === 'GET' && url === '/api/ip') {
+    const ip = clientIp(req);
+    const origin = req.headers.origin;
+    if (IP_CORS_ORIGINS.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    return sendJson(res, 200, { ip, family: ip.includes(':') ? 6 : 4 });
+  }
 
   // POST /api/secret — Chiffrat ablegen
   if (req.method === 'POST' && url === '/api/secret') {
@@ -289,6 +313,8 @@ function serveStatic(req, res) {
 http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return handleApi(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
+  const p = req.url.split('?')[0];
+  if (p === '/ip' || (p === '/' && isCli(req))) return sendIpText(req, res);
   if (/^\/[A-Za-z0-9_-]{3,32}$/.test(req.url.split('?')[0]) && handleRedirect(req, res)) return;
   serveStatic(req, res);
 }).listen(PORT, HOST, () => {

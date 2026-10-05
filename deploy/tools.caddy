@@ -16,6 +16,21 @@ tools.martuni.de {
 		reverse_proxy 127.0.0.1:8341
 	}
 
+	# Eigene IP als Text: /ip immer, / für alles, was kein Browser ist (curl, wget …)
+	@ip {
+		path /ip
+	}
+	@cli {
+		path /
+		not header User-Agent *Mozilla/*
+	}
+	handle @ip {
+		reverse_proxy 127.0.0.1:8341
+	}
+	handle @cli {
+		reverse_proxy 127.0.0.1:8341
+	}
+
 	handle /design/* {
 		root * /home/librechat/toolbox
 		header Cache-Control "no-cache"
@@ -52,5 +67,20 @@ tools.martuni.de {
 			roll_keep_for 90d
 		}
 		format json
+	}
+}
+
+# Nur-IPv4- bzw. Nur-IPv6-Hostnamen (DNS: ipv4 nur A, ipv6 nur AAAA), damit die
+# Statuszeile beide Adressen ermitteln kann. /api/ip liefert JSON, alles andere
+# die eigene IP als Text (curl ipv6.tools.martuni.de).
+ipv4.tools.martuni.de, ipv6.tools.martuni.de {
+	import noscan
+	header Cache-Control "no-store"
+	handle /api/ip {
+		reverse_proxy 127.0.0.1:8341
+	}
+	handle {
+		rewrite * /ip
+		reverse_proxy 127.0.0.1:8341
 	}
 }

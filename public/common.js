@@ -1,4 +1,4 @@
-/* Gemeinsames für alle Toolbox-Seiten: Menüleiste, Theme, Toast, Clipboard. */
+/* Gemeinsames für alle Toolbox-Seiten: Menüleiste, Statuszeile, Theme, Toast, Clipboard. */
 'use strict';
 
 const LS_THEME = 'tools.martuni.theme';
@@ -43,6 +43,57 @@ function buildTopbar(crumbKey) {
     const dark = document.documentElement.dataset.theme === 'dark';
     if (dark) { delete document.documentElement.dataset.theme; localStorage.setItem(LS_THEME, 'light'); }
     else { document.documentElement.dataset.theme = 'dark'; localStorage.setItem(LS_THEME, 'dark'); }
+  });
+  buildStatusLine();
+}
+
+/* Browser + Betriebssystem kurz aus dem User-Agent („Firefox 143 · Linux“) */
+function browserLabel(ua = navigator.userAgent) {
+  const m = (re) => (ua.match(re) || [])[1];
+  let name;
+  if (m(/Edg(?:e|A|iOS)?\/(\d+)/)) name = 'Edge ' + m(/Edg(?:e|A|iOS)?\/(\d+)/);
+  else if (m(/(?:OPR|Opera)\/(\d+)/)) name = 'Opera ' + m(/(?:OPR|Opera)\/(\d+)/);
+  else if (m(/SamsungBrowser\/(\d+)/)) name = 'Samsung Internet ' + m(/SamsungBrowser\/(\d+)/);
+  else if (m(/(?:Firefox|FxiOS)\/(\d+)/)) name = 'Firefox ' + m(/(?:Firefox|FxiOS)\/(\d+)/);
+  else if (m(/(?:Chrome|CriOS)\/(\d+)/)) name = 'Chrome ' + m(/(?:Chrome|CriOS)\/(\d+)/);
+  else if (/Safari\//.test(ua) && m(/Version\/(\d+(?:\.\d+)?)/)) name = 'Safari ' + m(/Version\/(\d+(?:\.\d+)?)/);
+  else name = ua.split(/[\s/]/)[0] || '?';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) ? 'iOS'
+    : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
+    : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${name} · ${os}` : name;
+}
+
+/* Statuszeile im Footer: IPv4, IPv6 (je über eine Subdomain mit nur A- bzw.
+   AAAA-Eintrag) und Browserkennung. Klick auf eine IP kopiert sie. */
+function buildStatusLine() {
+  const foot = document.querySelector('footer.foot');
+  if (!foot) return;
+  const line = el('div', { class: 'statusline' });
+  const ipEl = { 4: el('span', { class: 'mono' }, '…'), 6: el('span', { class: 'mono' }, '…') };
+  for (const v of [4, 6]) {
+    ipEl[v].addEventListener('click', () => { if (ipEl[v].dataset.ip) copyText(ipEl[v].dataset.ip); });
+    line.append(el('span', {}, `IPv${v} `, ipEl[v]), ' · ');
+  }
+  line.append(el('span', { title: navigator.userAgent }, browserLabel()));
+  foot.append(line);
+
+  const show = (v, ip) => {
+    if (ipEl[v].dataset.ip) return;
+    if (ip) { ipEl[v].textContent = ip; ipEl[v].dataset.ip = ip; ipEl[v].title = t('copy'); ipEl[v].classList.add('copyable'); }
+    else { ipEl[v].textContent = '–'; ipEl[v].title = t('status.noIp'); }
+  };
+  const get = (url) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const onMain = location.hostname === 'tools.martuni.de';
+  Promise.all([
+    get('/api/ip'),
+    onMain ? get('https://ipv4.tools.martuni.de/api/ip') : null,
+    onMain ? get('https://ipv6.tools.martuni.de/api/ip') : null,
+  ]).then(([same, v4, v6]) => {
+    if (same) show(same.family, same.ip);
+    show(4, v4 && v4.family === 4 ? v4.ip : null);
+    show(6, v6 && v6.family === 6 ? v6.ip : null);
   });
 }
 
