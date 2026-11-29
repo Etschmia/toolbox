@@ -19,6 +19,7 @@ const PAGES = [
   { href: '/scan', key: 'nav.scan' },
   { href: '/secret', key: 'nav.secret' },
   { href: '/short', key: 'nav.short' },
+  { href: '/textile', key: 'nav.textile' },
 ];
 
 /* Menüleiste aufbauen; `crumbKey` ist ein i18n-Schlüssel (z. B. 'nav.qr').

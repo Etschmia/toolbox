@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<title data-i18n="tx.title">Textile ⇄ Markdown · Toolbox</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/design/tokens.css?v=1">
+<link rel="stylesheet" href="/style.css?v=5">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='20' fill='%2325a37a'/%3E%3Cpath d='M30 70 60 40M58 30l12 12' stroke='%23fff' stroke-width='9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+<main class="page page-wide">
+  <h1 data-i18n="nav.textile">Textile ⇄ Markdown</h1>
+  <p class="lead" data-i18n="tx.lead">Redmine-Textile in GitHub-Markdown umwandeln und zurück. Einfügen, tippen oder eine Datei hierher ziehen — alles läuft lokal im Browser.</p>
+
+  <div class="tx-bar">
+    <div class="segments" id="dir">
+      <label><input type="radio" name="dir" value="auto" checked><span data-i18n="tx.auto">Automatisch</span></label>
+      <label><input type="radio" name="dir" value="t2m"><span>Textile → Markdown</span></label>
+      <label><input type="radio" name="dir" value="m2t"><span>Markdown → Textile</span></label>
+    </div>
+    <span class="badge" id="detected" hidden></span>
+    <span class="topbar-spacer"></span>
+    <label class="btn btn-outline" for="file"><span data-i18n="tx.open">Datei öffnen …</span><input type="file" id="file" accept=".textile,.md,.markdown,.mdown,.mkd,.txt,text/plain,text/markdown" hidden></label>
+    <button class="btn btn-outline" id="btn-sample" type="button" data-i18n="tx.sample">Beispiel</button>
+    <button class="btn btn-outline" id="btn-clear" type="button" data-i18n="tx.clear">Leeren</button>
+  </div>
+
+  <div class="tx-layout">
+    <section class="card tx-pane">
+      <div class="tx-head">
+        <label for="src" id="src-label" data-i18n="tx.input">Eingabe</label>
+        <span class="hint" id="src-meta"></span>
+      </div>
+      <textarea id="src" class="mono tx-text" spellcheck="false" autofocus
+        placeholder="Textile oder Markdown einfügen …" data-i18n-placeholder="tx.srcPh"></textarea>
+    </section>
+    <section class="card tx-pane">
+      <div class="tx-head">
+        <span class="tx-label" id="out-label" data-i18n="tx.output">Ergebnis</span>
+        <div class="segments segments-sm" id="view">
+          <label><input type="radio" name="view" value="src" checked><span data-i18n="tx.viewSrc">Quelltext</span></label>
+          <label><input type="radio" name="view" value="preview"><span data-i18n="tx.viewPreview">Vorschau</span></label>
+        </div>
+      </div>
+      <textarea id="out" class="mono tx-text" readonly spellcheck="false"></textarea>
+      <div id="preview" class="tx-text tx-preview prose" hidden></div>
+      <div class="btn-row tx-actions">
+        <button class="btn btn-primary" id="btn-copy" type="button" disabled></button>
+        <button class="btn btn-outline" id="btn-download" type="button" disabled></button>
+        <span class="hint" id="preview-note" hidden data-i18n="tx.previewNote">Vorschau der Markdown-Seite; Redmine-Makros und -Verweise erscheinen als Text.</span>
+      </div>
+    </section>
+  </div>
+
+  <div class="alert tx-issues" id="issues" hidden></div>
+</main>
+<footer class="foot">tools.martuni.de</footer>
+<script src="/i18n.js?v=3"></script>
+<script src="/common.js?v=5"></script>
+<script src="/lib/marked.umd.js?v=18.1.3"></script>
+<script src="/lib/purify.min.js?v=3.4.17"></script>
+<script src="/markup.js?v=1"></script>
+<script src="/textile.js?v=1"></script>
+</body>
+</html>

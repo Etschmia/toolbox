@@ -257,3 +257,38 @@ body.dragging .viewfinder { outline: 3px dashed var(--primary); outline-offset: 
 .scan-history button:hover { background: var(--muted); }
 .scan-history .badge { flex: 0 0 auto; }
 .hist-text { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Textile ⇄ Markdown ---------- */
+.page-wide { max-width: 1280px; }
+.tx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.tx-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+@media (max-width: 880px) { .tx-layout { grid-template-columns: 1fr; } }
+.tx-layout .card + .card { margin-top: 0; }
+.tx-pane { padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tx-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
+.tx-head label, .tx-label { font-size: 13px; font-weight: 600; }
+.tx-head .hint { font-size: 12px; }
+.tx-text { flex: 1; height: 60vh; min-height: 260px; font-size: 13px; line-height: 1.55; tab-size: 4; white-space: pre; overflow: auto; }
+textarea.tx-text { resize: vertical; }
+.tx-preview {
+  border: 1px solid var(--input); border-radius: var(--radius); background: var(--background);
+  padding: 14px 18px; white-space: normal; font-size: 14.5px;
+}
+.tx-preview table { border-collapse: collapse; }
+.tx-preview th, .tx-preview td { border: 1px solid var(--border); padding: 6px 10px; }
+.tx-preview img { max-width: 100%; }
+.segments-sm label { padding: 4px 10px; font-size: 12.5px; }
+.tx-actions { margin-top: 2px; }
+.tx-actions .hint { font-size: 12px; }
+.tx-issues { margin-top: 16px; }
+.tx-issue-body { flex: 1; min-width: 0; }
+.tx-issue-title { font-weight: 600; margin-bottom: 6px; }
+.tx-issue-list { margin: 0 0 10px; padding-left: 18px; }
+.tx-issue-list li { margin: 2px 0; }
+.tx-issue-actions .hint { font-size: 12.5px; }
+.linkish {
+  background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: var(--link);
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.linkish:hover { color: var(--link-hover); }
+body.dragging .tx-layout .tx-pane:first-child { outline: 3px dashed var(--primary); outline-offset: -3px; }
