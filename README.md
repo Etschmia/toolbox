@@ -14,11 +14,9 @@ dependency-freier Node-Server, Caddy davor, Depot Design System).
 | `/short` | Kurzlinks `tools.martuni.de/<code>`. **Anlegen nur mit Schlüssel** (`TOOLS_KEY` in `.env`), damit der Dienst nicht als Spam-/Phishing-Weiche missbraucht wird. Auflösen ist offen; Aufrufzähler per `/api/short/<code>`. | ja |
 | `/textile` | **Textile ⇄ Markdown**: Redmine-Textile ↔ GitHub-Markdown (GFM). Einfügen, Datei öffnen oder hineinziehen; Richtung wird erkannt (Dateiendung, sonst Inhalt) und lässt sich von Hand umschalten. Was sich nicht sauber übertragen lässt (Hoch-/Tiefstellung, Stile, Ausrichtung, Zellverbund …), wird mit Zeilennummer gemeldet; für Textile → Markdown lässt sich stattdessen HTML erzeugen. Redmine-Verweise (`#123`, `[[Wiki]]`, `{{toc}}`, `commit:…`) bleiben unverändert. Vorschau der Markdown-Seite. | nein — läuft komplett lokal |
 
-| `/ip` | **Eigene IP** als Text. `curl tools.martuni.de` / `wget -qO- tools.martuni.de` (alles ohne `Mozilla/` im User-Agent) bekommt auf `/` ebenfalls nur die IP. `ipv4.`/`ipv6.tools.martuni.de` erzwingen die Adressfamilie. | ja |
+| `/ip` | **Eigene IP** als Text. `curl tools.martuni.de` / `wget -qO- tools.martuni.de` (alles ohne `Mozilla/` im User-Agent) bekommt auf `/` ebenfalls nur die IP. | ja |
 
-Statuszeile (Footer jeder Seite): IPv4, IPv6 und Browserkennung. Die jeweils andere Adressfamilie
-fragt der Browser über `ipv4.tools.martuni.de` (DNS: nur A) bzw. `ipv6.tools.martuni.de` (nur AAAA)
-an `/api/ip` ab; fehlt eine, steht dort „–“.
+Statuszeile (Footer jeder Seite): eigene IP (über `/api/ip`) und Browserkennung.
 
 Link-Formate: Geheimnisse `/s/<12 Zeichen>#<key>`, Kurzlinks `/<3–32 Zeichen>`.
 

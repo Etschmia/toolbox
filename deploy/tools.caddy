@@ -65,23 +65,9 @@ tools.martuni.de {
 			roll_size 10mb
 			roll_keep 10
 			roll_keep_for 90d
+			mode 640
 		}
 		format json
-	}
-}
-
-# Nur-IPv4- bzw. Nur-IPv6-Hostnamen (DNS: ipv4 nur A, ipv6 nur AAAA), damit die
-# Statuszeile beide Adressen ermitteln kann. /api/ip liefert JSON, alles andere
-# die eigene IP als Text (curl ipv6.tools.martuni.de).
-ipv4.tools.martuni.de, ipv6.tools.martuni.de {
-	import noscan
-	header Cache-Control "no-store"
-	handle /api/ip {
-		reverse_proxy 127.0.0.1:8341
-	}
-	handle {
-		rewrite * /ip
-		reverse_proxy 127.0.0.1:8341
 	}
 }
 
@@ -105,11 +91,4 @@ http://tools.martuni.de {
 	handle {
 		redir https://{host}{uri} 308
 	}
-}
-
-http://ipv4.tools.martuni.de, http://ipv6.tools.martuni.de {
-	import noscan
-	header Cache-Control "no-store"
-	rewrite * /ip
-	reverse_proxy 127.0.0.1:8341
 }

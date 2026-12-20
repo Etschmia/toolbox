@@ -100,10 +100,6 @@ function sendIpText(req, res) {
   res.end(req.method === 'HEAD' ? undefined : clientIp(req) + '\n');
 }
 
-/* Die Statuszeile fragt die jeweils andere Adressfamilie über
-   ipv4.tools.martuni.de (nur A) bzw. ipv6.tools.martuni.de (nur AAAA) ab. */
-const IP_CORS_ORIGINS = ['https://tools.martuni.de', 'http://127.0.0.1:' + PORT, 'http://localhost:' + PORT];
-
 function sendJson(res, status, obj) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -142,11 +138,6 @@ function handleApi(req, res) {
   // GET /api/ip — eigene IP + Adressfamilie (für die Statuszeile)
   if (req.method === 'GET' && url === '/api/ip') {
     const ip = clientIp(req);
-    const origin = req.headers.origin;
-    if (IP_CORS_ORIGINS.includes(origin)) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
-    }
     return sendJson(res, 200, { ip, family: ip.includes(':') ? 6 : 4 });
   }
 

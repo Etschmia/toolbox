@@ -65,37 +65,25 @@ function browserLabel(ua = navigator.userAgent) {
   return os ? `${name} · ${os}` : name;
 }
 
-/* Statuszeile im Footer: IPv4, IPv6 (je über eine Subdomain mit nur A- bzw.
-   AAAA-Eintrag) und Browserkennung. Klick auf eine IP kopiert sie. */
+/* Statuszeile im Footer: eigene IP und Browserkennung. Klick auf die IP kopiert sie. */
 function buildStatusLine() {
   const foot = document.querySelector('footer.foot');
   if (!foot) return;
-  const line = el('div', { class: 'statusline' });
-  const ipEl = { 4: el('span', { class: 'mono' }, '…'), 6: el('span', { class: 'mono' }, '…') };
-  for (const v of [4, 6]) {
-    ipEl[v].addEventListener('click', () => { if (ipEl[v].dataset.ip) copyText(ipEl[v].dataset.ip); });
-    line.append(el('span', {}, `IPv${v} `, ipEl[v]), ' · ');
-  }
-  line.append(el('span', { title: navigator.userAgent }, browserLabel()));
-  foot.append(line);
+  const label = el('span', {}, 'IP');
+  const ipEl = el('span', { class: 'mono' }, '…');
+  foot.append(el('div', { class: 'statusline' },
+    label, ' ', ipEl, ' · ', el('span', { title: navigator.userAgent }, browserLabel())));
 
-  const show = (v, ip) => {
-    if (ipEl[v].dataset.ip) return;
-    if (ip) { ipEl[v].textContent = ip; ipEl[v].dataset.ip = ip; ipEl[v].title = t('copy'); ipEl[v].classList.add('copyable'); }
-    else { ipEl[v].textContent = '–'; ipEl[v].title = t('status.noIp'); }
-  };
-  const get = (url) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const onMain = location.hostname === 'tools.martuni.de';
-  Promise.all([
-    get('/api/ip'),
-    onMain ? get('https://ipv4.tools.martuni.de/api/ip') : null,
-    onMain ? get('https://ipv6.tools.martuni.de/api/ip') : null,
-  ]).then(([same, v4, v6]) => {
-    if (same) show(same.family, same.ip);
-    show(4, v4 && v4.family === 4 ? v4.ip : null);
-    show(6, v6 && v6.family === 6 ? v6.ip : null);
-  });
+  fetch('/api/ip', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((res) => {
+      if (!res) { ipEl.textContent = '–'; return; }
+      label.textContent = `IPv${res.family}`;
+      ipEl.textContent = res.ip;
+      ipEl.title = t('copy');
+      ipEl.classList.add('copyable');
+      ipEl.addEventListener('click', () => copyText(res.ip));
+    });
 }
 
 (function initTheme() {
