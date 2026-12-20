@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<title data-i18n="dns.title">DNS &amp; SSL · Toolbox</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/design/tokens.css?v=1">
+<link rel="stylesheet" href="/style.css?v=6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='20' fill='%2325a37a'/%3E%3Cpath d='M30 70 60 40M58 30l12 12' stroke='%23fff' stroke-width='9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  .dns-records { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .dns-records th, .dns-records td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; word-break: break-word; }
+  .dns-records th { color: var(--muted-foreground); font-size: 12.5px; width: 90px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1 data-i18n="nav.dns">DNS &amp; SSL</h1>
+  <p class="lead" data-i18n="dns.lead">Öffentliche DNS-Einträge und TLS-Zertifikat eines Hostnamens prüfen. Die Abfrage läuft über den Server, nur für öffentliche Namen.</p>
+
+  <form class="card" id="form" autocomplete="off">
+    <div class="row">
+      <div class="field">
+        <label for="host" data-i18n="dns.host">Hostname</label>
+        <input type="text" id="host" class="mono" placeholder="example.org" required autofocus spellcheck="false">
+      </div>
+      <button class="btn btn-primary btn-lg" type="submit" id="btn-check" data-i18n="dns.check">Prüfen</button>
+    </div>
+    <div class="alert alert-err" id="err" hidden style="margin:14px 0 0"></div>
+  </form>
+
+  <section class="card" id="result" hidden>
+    <h2 class="mono" id="result-host"></h2>
+    <div id="result-body"></div>
+  </section>
+</main>
+<footer class="foot">tools.martuni.de · <a href="https://notes.martuni.de" data-i18n="notes">Notizen</a></footer>
+<script src="/i18n.js?v=4"></script>
+<script src="/common.js?v=6"></script>
+<script src="/dns.js?v=1"></script>
+</body>
+</html>
