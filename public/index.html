@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/design/tokens.css?v=1">
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='20' fill='%2325a37a'/%3E%3Cpath d='M30 70 60 40M58 30l12 12' stroke='%23fff' stroke-width='9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -42,11 +42,66 @@
       <h3 data-i18n="nav.textile">Textile ⇄ MD</h3>
       <p data-i18n="index.textile">Redmine-Textile in GitHub-Markdown umwandeln und zurück — per Einfügen oder Datei. Zeigt, was sich nicht sauber übertragen lässt.</p>
     </a>
+    <a class="tile" href="/image">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m5 19 5-5 3 3 3-3 3 3"/></svg></div>
+      <h3 data-i18n="nav.image">Bild bereinigen</h3>
+      <p data-i18n="index.image">Foto bereinigen: EXIF-Daten entfernen, verkleinern, Format wechseln. Läuft komplett lokal, nichts wird hochgeladen.</p>
+    </a>
+    <a class="tile" href="/dns">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg></div>
+      <h3 data-i18n="nav.dns">DNS &amp; SSL</h3>
+      <p data-i18n="index.dns">DNS-Einträge (A, MX, TXT, SPF, DMARC) und TLS-Zertifikat eines Hostnamens prüfen.</p>
+    </a>
+    <a class="tile" href="/json">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3"/></svg></div>
+      <h3 data-i18n="nav.json">JSON &amp; Co.</h3>
+      <p data-i18n="index.json">JSON formatieren und prüfen, JWT lesen, Base64 und URL kodieren. Alles lokal im Browser.</p>
+    </a>
+    <a class="tile" href="/time">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
+      <h3 data-i18n="nav.time">Zeit</h3>
+      <p data-i18n="index.time">Unix-Zeitstempel umrechnen, Zeitzonen vergleichen, Cron-Ausdrücke erklären.</p>
+    </a>
+    <a class="tile" href="/pass">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3M17 6l3 3M14.5 8.5l2.5 2.5"/></svg></div>
+      <h3 data-i18n="nav.pass">Passwort</h3>
+      <p data-i18n="index.pass">Starke Passwörter und Merk-Sätze erzeugen — lokal, mit ehrlicher Entropie-Anzeige.</p>
+    </a>
+    <a class="tile" href="/diff">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M16 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M12 4v16"/></svg></div>
+      <h3 data-i18n="nav.diff">Diff</h3>
+      <p data-i18n="index.diff">Zwei Texte zeilenweise vergleichen und Unterschiede sehen. Läuft komplett lokal.</p>
+    </a>
+    <a class="tile" href="/hash">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 7 20M17 4l-2 16M4.5 9h16M3.5 15h16"/></svg></div>
+      <h3 data-i18n="nav.hash">Hash</h3>
+      <p data-i18n="index.hash">SHA-256 und SHA-512 von Text oder Datei berechnen und mit einem erwarteten Wert vergleichen.</p>
+    </a>
+    <a class="tile" href="/card">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 17c.7-1.8 2-2.7 3.5-2.7s2.8.9 3.5 2.7M15.5 10h3M15.5 14h3"/></svg></div>
+      <h3 data-i18n="nav.card">Kontakt</h3>
+      <p data-i18n="index.card">Kontakt als vCard erzeugen — als Datei oder QR-Code zum Einscannen.</p>
+    </a>
+    <a class="tile" href="/ics">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <h3 data-i18n="nav.ics">Kalender</h3>
+      <p data-i18n="index.ics">Termin als Kalenderdatei (.ics) erzeugen — als Datei oder QR-Code.</p>
+    </a>
+    <a class="tile" href="/fen">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21h10M9 21v-3h6v3M12 18v-4M9 14c-1.5-1-2-2.5-1.6-4.5L12 6l2 3c1.8.3 3 1.6 3 3.4 0 1-.4 1.9-1.1 2.6"/></svg></div>
+      <h3 data-i18n="nav.fen">Schach</h3>
+      <p data-i18n="index.fen">Schachstellung aus einem FEN-String als Diagramm anzeigen und prüfen.</p>
+    </a>
+    <a class="tile" href="/hook">
+      <div class="tile-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3a5 5 0 0 1 5 5c0 4-3 5-3 8a4 4 0 0 1-8 0c0-1 .5-2 1.3-2.7L10 15a2 2 0 0 0 4 0c0-1.5 1-2.5 1-4.5"/></svg></div>
+      <h3 data-i18n="nav.hook">Webhook-Test</h3>
+      <p data-i18n="index.hook">Temporäre Adresse, die Webhook-Anfragen entgegennimmt und anzeigt. Anlegen nur mit Schlüssel.</p>
+    </a>
   </div>
 </main>
 <footer class="foot">tools.martuni.de · <a href="https://notes.martuni.de" data-i18n="notes">Notizen</a></footer>
-<script src="/i18n.js?v=3"></script>
-<script src="/common.js?v=5"></script>
+<script src="/i18n.js?v=4"></script>
+<script src="/common.js?v=6"></script>
 <script>buildTopbar();</script>
 </body>
 </html>

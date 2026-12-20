@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<title data-i18n="time.title">Zeit umrechnen · Toolbox</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/design/tokens.css?v=1">
+<link rel="stylesheet" href="/style.css?v=6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='20' fill='%2325a37a'/%3E%3Cpath d='M30 70 60 40M58 30l12 12' stroke='%23fff' stroke-width='9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  input[type=datetime-local] {
+    font: inherit; font-size: 14px; color: var(--foreground);
+    background: var(--background); border: 1px solid var(--input);
+    border-radius: var(--radius); height: 38px; padding: 0 12px; width: 100%;
+  }
+  input[type=datetime-local]:focus {
+    outline: none; border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
+  }
+  .cron-next { margin: 10px 0 0; padding-left: 22px; line-height: 1.7; }
+  .kv dd .btn { margin-left: 8px; height: 28px; padding: 0 10px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1 data-i18n="nav.time">Zeit umrechnen</h1>
+  <p class="lead" data-i18n="time.lead">Unix-Zeitstempel, Zeitzonen und Cron-Ausdrücke — alles lokal im Browser.</p>
+
+  <div class="card">
+    <h2 data-i18n="time.unixTitle">Unix-Zeitstempel ⇄ Datum</h2>
+    <div class="row">
+      <div class="field">
+        <label for="ts" data-i18n="time.tsLabel">Zeitstempel (Sekunden oder Millisekunden)</label>
+        <input type="text" id="ts" class="mono" inputmode="decimal" spellcheck="false" autocomplete="off"
+          placeholder="z. B. 1766000000" data-i18n-placeholder="time.tsPh">
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-to-date" data-i18n="time.toDate">In Datum umrechnen</button>
+        <button class="btn btn-outline" id="btn-now" data-i18n="time.now">Jetzt</button>
+      </div>
+    </div>
+    <div class="alert alert-err" id="ts-err" hidden style="margin:14px 0 0"></div>
+    <dl class="kv" id="ts-result" hidden style="margin:16px 0 0">
+      <dt data-i18n="time.detected">Erkannt als</dt><dd id="ts-unit"></dd>
+      <dt data-i18n="time.local">Lokale Zeit</dt><dd class="mono" id="ts-local"></dd>
+      <dt data-i18n="time.utc">UTC</dt><dd class="mono" id="ts-utc"></dd>
+      <dt data-i18n="time.iso">ISO 8601</dt><dd class="mono" id="ts-iso"></dd>
+      <dt data-i18n="time.seconds">Sekunden</dt>
+      <dd class="mono"><span id="ts-sec"></span><button class="btn btn-outline" id="btn-copy-sec" data-i18n="copy">Kopieren</button></dd>
+      <dt data-i18n="time.milliseconds">Millisekunden</dt>
+      <dd class="mono"><span id="ts-ms"></span><button class="btn btn-outline" id="btn-copy-ms" data-i18n="copy">Kopieren</button></dd>
+    </dl>
+
+    <div class="row" style="margin-top:20px">
+      <div class="field">
+        <label for="date" data-i18n="time.dateLabel">Datum und Uhrzeit (lokal)</label>
+        <input type="datetime-local" id="date" step="1">
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-to-unix" data-i18n="time.toUnix">In Zeitstempel umrechnen</button>
+      </div>
+    </div>
+    <div class="alert alert-err" id="date-err" hidden style="margin:14px 0 0"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="time.tzTitle">Zeitzonen umrechnen</h2>
+    <div class="row">
+      <div class="field">
+        <label for="tz-date" data-i18n="time.tzDateTime">Datum und Uhrzeit</label>
+        <input type="datetime-local" id="tz-date" step="1">
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="field">
+        <label for="tz-from" data-i18n="time.tzSource">In dieser Zeitzone</label>
+        <select id="tz-from"></select>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-outline" id="btn-swap" data-i18n="time.swap">Tauschen</button>
+      </div>
+      <div class="field">
+        <label for="tz-to" data-i18n="time.tzTarget">Umrechnen nach</label>
+        <select id="tz-to"></select>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-tz" data-i18n="time.convert">Umrechnen</button>
+      </div>
+    </div>
+    <div class="alert alert-err" id="tz-err" hidden style="margin:14px 0 0"></div>
+    <dl class="kv" id="tz-result" hidden style="margin:16px 0 0">
+      <dt data-i18n="time.tzSourceResult">Ausgangspunkt</dt><dd class="mono" id="tz-from-out"></dd>
+      <dt data-i18n="time.tzTargetResult">Ergebnis</dt><dd class="mono" id="tz-to-out"></dd>
+      <dt data-i18n="time.utc">UTC</dt><dd class="mono" id="tz-utc-out"></dd>
+      <dt data-i18n="time.iso">ISO 8601</dt><dd class="mono" id="tz-iso-out"></dd>
+    </dl>
+    <p class="hint" style="margin:14px 0 0" data-i18n="time.tzHint">Gerechnet wird mit den Zeitzonenregeln des Browsers (Intl), inklusive Sommerzeit. Zeiten, die es wegen der Zeitumstellung gar nicht gibt oder doppelt gibt, löst der Browser nach seinen Regeln auf — das Ergebnis kann dann um eine Stunde danebenliegen.</p>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="time.cronTitle">Cron-Ausdruck erklären</h2>
+    <div class="row">
+      <div class="field">
+        <label for="cron" data-i18n="time.cronLabel">Cron-Ausdruck</label>
+        <input type="text" id="cron" class="mono" spellcheck="false" autocomplete="off"
+          placeholder="z. B. */15 9-17 * * 1-5" data-i18n-placeholder="time.cronPh" value="0 9 * * 1-5">
+        <div class="hint" data-i18n="time.cronHint">Fünf Felder: Minute, Stunde, Tag im Monat, Monat, Wochentag. Die nächsten Ausführungen gelten für die lokale Zeitzone dieses Geräts.</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-cron" data-i18n="time.cronExplain">Erklären</button>
+      </div>
+    </div>
+    <div class="alert alert-err" id="cron-err" hidden style="margin:14px 0 0"></div>
+    <div id="cron-result" hidden style="margin-top:16px">
+      <div class="secret-box" id="cron-desc" style="min-height:0"></div>
+      <h2 style="font-size:16px;margin:16px 0 0" data-i18n="time.cronNext">Nächste 5 Ausführungen</h2>
+      <ol class="cron-next mono" id="cron-list"></ol>
+    </div>
+  </div>
+</main>
+<footer class="foot">tools.martuni.de</footer>
+<script src="/i18n.js?v=4"></script>
+<script src="/common.js?v=6"></script>
+<script src="/toolbox-lib.js?v=1"></script>
+<script src="/time.js?v=1"></script>
+</body>
+</html>

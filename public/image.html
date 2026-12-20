@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<title data-i18n="image.title">Bild bereinigen · Toolbox</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/design/tokens.css?v=1">
+<link rel="stylesheet" href="/style.css?v=6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='20' fill='%2325a37a'/%3E%3Cpath d='M30 70 60 40M58 30l12 12' stroke='%23fff' stroke-width='9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: var(--radius-lg);
+    background: var(--muted); color: var(--muted-foreground);
+    padding: 28px 20px; text-align: center; cursor: pointer;
+  }
+  .dropzone:hover, .dropzone:focus-visible { border-color: var(--primary); color: var(--foreground); outline: none; }
+  .dropzone.dragging { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, var(--muted)); color: var(--foreground); }
+  .dropzone strong { display: block; font-size: 15px; color: var(--foreground); margin-bottom: 4px; }
+  .preview-wrap {
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 12px;
+    display: grid; place-items: center; margin-bottom: 14px;
+    background:
+      repeating-conic-gradient(color-mix(in oklab, var(--muted-foreground) 18%, var(--card)) 0% 25%, var(--card) 0% 50%)
+      0 0 / 20px 20px;
+  }
+  .preview-wrap img { max-width: 100%; max-height: 360px; display: block; border-radius: var(--radius-sm); }
+  input[type=color] {
+    width: 64px; height: 38px; padding: 3px; cursor: pointer;
+    background: var(--background); border: 1px solid var(--input); border-radius: var(--radius);
+  }
+  .segments { flex-wrap: wrap; max-width: 100%; }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1 data-i18n="nav.image">Bild bereinigen</h1>
+  <p class="lead" data-i18n="image.lead">Metadaten entfernen, Größe und Format ändern — komplett lokal im Browser, es wird nichts hochgeladen.</p>
+
+  <div class="card">
+    <div class="dropzone" id="dropzone" role="button" tabindex="0">
+      <strong data-i18n="image.drop">Bild hierher ziehen, einfügen oder klicken</strong>
+      <span data-i18n="image.dropHint">Datei wählen oder mit Strg/⌘ V aus der Zwischenablage einfügen.</span>
+    </div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="alert alert-err" id="err" hidden style="margin:14px 0 0"></div>
+
+    <div id="orig" hidden style="margin-top:16px">
+      <h2 data-i18n="image.original">Original</h2>
+      <div class="preview-wrap"><img id="orig-img" alt="" data-i18n-aria="image.previewAlt"></div>
+      <dl class="kv" style="margin-bottom:0">
+        <dt data-i18n="image.fileName">Dateiname</dt><dd class="mono" id="orig-name"></dd>
+        <dt data-i18n="image.dimensions">Maße</dt><dd class="mono" id="orig-dims"></dd>
+        <dt data-i18n="image.fileSize">Dateigröße</dt><dd class="mono" id="orig-size"></dd>
+        <dt data-i18n="image.fileType">Typ</dt><dd class="mono" id="orig-type"></dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card" id="settings" hidden>
+    <h2 data-i18n="image.settings">Ausgabe</h2>
+    <div class="row">
+      <div class="field">
+        <label for="width" data-i18n="image.targetWidth">Zielbreite in Pixeln (optional)</label>
+        <input type="number" id="width" min="1" max="16384" step="1" inputmode="numeric">
+        <div class="hint" data-i18n="image.targetWidthHint">Leer lassen für die Originalbreite. Die Höhe folgt dem Seitenverhältnis.</div>
+      </div>
+      <div class="field">
+        <label data-i18n="image.format">Format</label>
+        <div class="segments" id="format">
+          <label><input type="radio" name="format" value="image/png" checked>PNG</label>
+          <label><input type="radio" name="format" value="image/jpeg">JPEG</label>
+          <label><input type="radio" name="format" value="image/webp">WebP</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="field" id="quality-field" hidden style="margin-top:16px">
+      <label for="quality" data-i18n="image.quality">Qualität</label>
+      <div class="range">
+        <input type="range" id="quality" min="10" max="100" step="1" value="85">
+        <output id="quality-out" class="mono">85 %</output>
+      </div>
+    </div>
+
+    <div class="field" id="bg-field" hidden style="margin-bottom:0">
+      <label for="bg" data-i18n="image.bgColor">Hintergrundfarbe (für Transparenz)</label>
+      <div class="field-inline">
+        <input type="color" id="bg" value="#ffffff">
+        <span class="hint" data-i18n="image.bgColorHint">JPEG kennt keine Transparenz — durchsichtige Stellen bekommen diese Farbe.</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <h2 data-i18n="image.result">Ergebnis</h2>
+    <div class="preview-wrap"><img id="result-img" alt="" data-i18n-aria="image.resultAlt"></div>
+    <dl class="kv">
+      <dt data-i18n="image.resultDimensions">Maße</dt><dd class="mono" id="result-dims"></dd>
+      <dt data-i18n="image.resultSize">Dateigröße</dt><dd class="mono" id="result-size"></dd>
+    </dl>
+    <div class="alert alert-warn" id="format-fallback" hidden></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn-download" data-i18n="image.download">Herunterladen</button>
+    </div>
+    <p class="hint" style="margin:14px 0 0" data-i18n="image.metaHint">So funktioniert es: Das Bild wird neu auf eine Leinwand (Canvas) gezeichnet und von dort exportiert. EXIF-Daten (Ort, Kamera, Aufnahmezeit) und andere Metadaten werden dabei nicht übernommen — sie fallen weg. Die im EXIF gespeicherte Ausrichtung wird vorher angewendet, damit Hochformat-Fotos nicht kippen. Ehrlich dazu: Auch ein eingebettetes Farbprofil geht verloren (Farben können minimal abweichen), und Animationen (GIF/WebP) werden zum Standbild.</p>
+  </div>
+
+  <p class="hint" id="empty" data-i18n="image.empty">Noch kein Bild ausgewählt.</p>
+</main>
+<footer class="foot">tools.martuni.de</footer>
+<script src="/i18n.js?v=4"></script>
+<script src="/common.js?v=6"></script>
+<script src="/image.js?v=1"></script>
+</body>
+</html>

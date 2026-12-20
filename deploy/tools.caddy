@@ -44,6 +44,11 @@ tools.martuni.de {
 		file_server
 	}
 
+	# Webhook-Test: /h/<id> nimmt Anfragen entgegen (Node-Dienst)
+	handle /h/* {
+		reverse_proxy 127.0.0.1:8341
+	}
+
 	# Kurzlinks: /<3-32 Zeichen> ohne passende Datei -> Weiterleitung durch den Node-Dienst
 	@short {
 		path_regexp ^/[A-Za-z0-9_-]{3,32}$

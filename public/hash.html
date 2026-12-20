@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<title data-i18n="hash.title">Hash berechnen · Toolbox</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/design/tokens.css?v=1">
+<link rel="stylesheet" href="/style.css?v=6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='20' fill='%2325a37a'/%3E%3Cpath d='M30 70 60 40M58 30l12 12' stroke='%23fff' stroke-width='9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+.hash-drop { border:2px dashed var(--border); border-radius:var(--radius-lg); padding:28px 20px;
+  text-align:center; color:var(--muted-foreground); cursor:pointer; background:var(--muted); }
+.hash-drop:hover, .hash-drop.dragging { border-color:var(--primary); color:var(--foreground); }
+.hash-out { display:flex; align-items:flex-start; gap:8px; margin-bottom:14px; }
+.hash-out .secret-box { flex:1; min-height:0; font-size:13px; word-break:break-all; }
+.hash-out .btn { flex:0 0 auto; }
+.hash-label { font-size:13px; font-weight:600; margin:0 0 6px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1 data-i18n="nav.hash">Hash berechnen</h1>
+  <p class="lead" data-i18n="hash.lead">SHA-256 und SHA-512 von Text oder Datei — berechnet im Browser per WebCrypto, die Datei wird nicht hochgeladen.</p>
+
+  <div class="card">
+    <div class="field">
+      <label for="text" data-i18n="hash.text">Text</label>
+      <textarea id="text" class="mono" rows="4" placeholder="Text hier einfügen …" data-i18n-placeholder="hash.textPh" spellcheck="false" autofocus></textarea>
+    </div>
+    <div class="hash-drop" id="drop" role="button" tabindex="0">
+      <span data-i18n="hash.drop">… oder Datei hierher ziehen / klicken, um eine Datei zu wählen</span>
+      <input type="file" id="file" hidden>
+    </div>
+    <p class="hint mono" id="source" style="margin:12px 0 0"></p>
+    <div class="alert alert-warn" id="warn" hidden style="margin:14px 0 0"></div>
+    <div class="alert alert-err" id="err" hidden style="margin:14px 0 0"></div>
+  </div>
+
+  <div class="card" id="results" hidden>
+    <p class="hash-label">SHA-256</p>
+    <div class="hash-out">
+      <div class="secret-box" id="out-256"></div>
+      <button class="btn btn-outline" id="copy-256" type="button" data-i18n="copy">Kopieren</button>
+    </div>
+    <p class="hash-label">SHA-512</p>
+    <div class="hash-out" style="margin-bottom:0">
+      <div class="secret-box" id="out-512"></div>
+      <button class="btn btn-outline" id="copy-512" type="button" data-i18n="copy">Kopieren</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="field" style="margin-bottom:0">
+      <label for="expected" data-i18n="hash.expected">Erwarteter Hash (zum Vergleich, optional)</label>
+      <input type="text" id="expected" class="mono" placeholder="Hex-Wert, z. B. von der Download-Seite" data-i18n-placeholder="hash.expectedPh" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="alert" id="verdict" hidden style="margin:14px 0 0"></div>
+  </div>
+
+  <p class="hint" style="margin-top:16px" data-i18n="hash.noLegacy">Kein MD5 und kein SHA-1: Beide gelten als gebrochen und WebCrypto bietet sie gar nicht erst an. Für Prüfsummen sind SHA-256 und SHA-512 der richtige Standard.</p>
+</main>
+<footer class="foot">tools.martuni.de</footer>
+<script src="/i18n.js?v=4"></script>
+<script src="/common.js?v=6"></script>
+<script src="/hash.js?v=1"></script>
+</body>
+</html>

@@ -17,6 +17,9 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const dns = require('node:dns');
+const net = require('node:net');
+const tls = require('node:tls');
 
 const PORT = process.env.PORT || 8341;
 const HOST = '127.0.0.1';
@@ -28,9 +31,19 @@ const MAX_UNOPENED_DAYS = 7;
 const MAX_HOURS = 24 * 7;                        // längste Lesefrist nach 1. Öffnen
 const CREATE_LIMIT_PER_HOUR = 60;                // pro IP
 const SHORT_DIR = path.join(DATA_DIR, 'short');
+const HOOK_DIR = path.join(DATA_DIR, 'hook');
+const HOOK_TTL_MS = 24 * 3600000;                // Webhook-Bins leben 24 Stunden
+const HOOK_MAX_REQUESTS = 50;                    // gespeicherte Anfragen pro Bin
+const HOOK_MAX_BODY = 64 * 1024;                 // 64 KB pro Anfrage
+const DNS_LIMIT_PER_HOUR = 120;                  // pro IP
+const RESERVED_CODES = ['s', 'h', 'qr', 'scan', 'secret', 'short', 'textile', 'markup',
+  'lib', 'api', 'design', 'index', 'open', 'style', 'common', 'crypto', 'i18n',
+  'image', 'dns', 'json', 'time', 'pass', 'diff', 'hash', 'card', 'ics', 'fen', 'hook',
+  'toolbox-lib', 'favicon', 'robots', 'ip'];
 const TOOLS_KEY = process.env.TOOLS_KEY || '';    // Schlüssel fürs Anlegen von Kurzlinks
 
 fs.mkdirSync(SHORT_DIR, { recursive: true });
+fs.mkdirSync(HOOK_DIR, { recursive: true });
 if (!TOOLS_KEY) console.warn('WARNUNG: TOOLS_KEY nicht gesetzt — Kurzlinks anlegen ist gesperrt');
 
 const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -64,31 +77,50 @@ function cleanup() {
   for (const f of fs.readdirSync(DATA_DIR)) {
     if (f.endsWith('.json')) liveRecord(f.slice(0, -5));
   }
+  for (const f of fs.readdirSync(HOOK_DIR)) {
+    if (!f.endsWith('.json')) continue;
+    const rec = readHook(f.slice(0, -5));
+    if (!rec || Date.now() >= rec.expiresAt) {
+      try { fs.unlinkSync(path.join(HOOK_DIR, f)); } catch (e) { /* schon weg */ }
+    }
+  }
 }
 cleanup();
 setInterval(cleanup, 15 * 60 * 1000).unref();
 
-/* Einfaches Rate-Limit für das Anlegen (pro IP, gleitende Stunde) */
+/* Einfaches Rate-Limit (pro IP und Zweck, gleitende Stunde) */
 const createHits = new Map();
-function rateLimited(ip) {
+function rateLimited(ip, bucket = 'create', limit = CREATE_LIMIT_PER_HOUR) {
+  const key = bucket + '|' + ip;
   const now = Date.now();
-  const arr = (createHits.get(ip) || []).filter((t) => t > now - 3600000);
-  if (arr.length >= CREATE_LIMIT_PER_HOUR) { createHits.set(ip, arr); return true; }
+  const arr = (createHits.get(key) || []).filter((t) => t > now - 3600000);
+  if (arr.length >= limit) { createHits.set(key, arr); return true; }
   arr.push(now);
-  createHits.set(ip, arr);
+  createHits.set(key, arr);
   return false;
 }
 setInterval(() => {
   const cut = Date.now() - 3600000;
-  for (const [ip, arr] of createHits) {
+  for (const [key, arr] of createHits) {
     const keep = arr.filter((t) => t > cut);
-    if (keep.length) createHits.set(ip, keep); else createHits.delete(ip);
+    if (keep.length) createHits.set(key, keep); else createHits.delete(key);
   }
 }, 10 * 60 * 1000).unref();
 
 function clientIp(req) {
+  /* Hinter Caddy ist remoteAddress 127.0.0.1; Caddy hängt die echte
+     Client-IP ans Ende von X-Forwarded-For an. Der erste Eintrag wäre
+     vom Client fälschbar, deshalb der letzte. */
   const xff = req.headers['x-forwarded-for'];
-  return ((xff ? String(xff).split(',')[0].trim() : req.socket.remoteAddress) || '?').replace(/^::ffff:/, '');
+  const parts = xff ? String(xff).split(',').map((x) => x.trim()).filter(Boolean) : [];
+  return ((parts.length ? parts[parts.length - 1] : req.socket.remoteAddress) || '?').replace(/^::ffff:/, '');
+}
+
+function keyOk(given) {
+  if (!TOOLS_KEY || typeof given !== 'string') return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(TOOLS_KEY);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 /* Kein Browser (curl, wget, httpie …)? Alle Browser senden „Mozilla/…“. */
@@ -114,18 +146,23 @@ function sendJson(res, status, obj) {
 
 function readBody(req, res, cb) {
   let size = 0;
+  let done = false;
   const chunks = [];
   req.on('data', (c) => {
+    if (done) return;
     size += c.length;
     if (size > MAX_BODY) {
+      done = true;
       sendJson(res, 413, { error: 'Zu groß (max. 256 KB)', code: 'too_large' });
       req.destroy();
       return;
     }
     chunks.push(c);
   });
+  req.on('error', () => { done = true; });
   req.on('end', () => {
-    if (res.writableEnded) return;
+    if (done || res.writableEnded) return;
+    done = true;
     let payload;
     try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'); } catch (e) {
       return sendJson(res, 400, { error: 'Ungültiges JSON', code: 'bad_json' });
@@ -135,6 +172,169 @@ function readBody(req, res, cb) {
 }
 
 const B64 = /^[A-Za-z0-9+/=_-]+$/;
+
+
+/* ---------- DNS- und SSL-Check ---------- */
+
+/* Nur öffentliche Hostnamen: kein IP-Literal, kein localhost, keine
+   internen Endungen. Der TLS-Check verbindet sich ausschließlich mit der
+   zuvor aufgelösten, als öffentlich geprüften IP (kein SSRF auf interne
+   Ziele, kein DNS-Rebinding zwischen Prüfung und Verbindung). */
+function validHostname(name) {
+  if (typeof name !== 'string') return false;
+  const h = name.trim().toLowerCase().replace(/\.$/, '');
+  if (h.length < 4 || h.length > 253 || !h.includes('.')) return false;
+  if (net.isIP(h)) return false;
+  if (h === 'localhost' || /\.(local|internal|lan|home|corp|intranet)$/.test(h)) return false;
+  return h.split('.').every((l) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) &&
+    /[a-z]/.test(h.split('.').pop());
+}
+
+function isPrivateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 240 ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) ||
+      (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) ||
+      ip === '255.255.255.255';
+  }
+  if (net.isIPv6(ip)) {
+    const h = ip.toLowerCase();
+    if (h === '::' || h === '::1') return true;
+    if (h.startsWith('::ffff:')) return isPrivateIp(h.slice(7));
+    const first = parseInt(h.split(':')[0] || '0', 16);
+    return (first & 0xffc0) === 0xfe80 || (first & 0xfe00) === 0xfc00 || (first & 0xff00) === 0xff00;
+  }
+  return true; // unbekannt = nicht verbinden
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms).unref())]);
+}
+
+async function dnsLookup(host) {
+  const q = async (fn) => {
+    try { return await withTimeout(fn(), 4000); } catch (e) { return null; }
+  };
+  const [a, aaaa, mx, txt, cname, ns, dmarc] = await Promise.all([
+    q(() => dns.promises.resolve4(host)),
+    q(() => dns.promises.resolve6(host)),
+    q(() => dns.promises.resolveMx(host)),
+    q(() => dns.promises.resolveTxt(host)),
+    q(() => dns.promises.resolveCname(host)),
+    q(() => dns.promises.resolveNs(host)),
+    q(() => dns.promises.resolveTxt('_dmarc.' + host)),
+  ]);
+  const txtFlat = (txt || []).map((r) => r.join(''));
+  return {
+    host,
+    a: a || [], aaaa: aaaa || [],
+    mx: (mx || []).sort((x, y) => x.priority - y.priority),
+    txt: txtFlat,
+    spf: txtFlat.filter((r) => /^v=spf1/i.test(r)),
+    dmarc: (dmarc || []).map((r) => r.join('')).filter((r) => /^v=DMARC1/i.test(r)),
+    cname: cname || [], ns: ns || [],
+  };
+}
+
+function tlsCheck(host, ip) {
+  return new Promise((resolve) => {
+    const sock = tls.connect({
+      host: ip, port: 443, servername: host, rejectUnauthorized: false, timeout: 4000,
+    }, () => {
+      const cert = sock.getPeerCertificate();
+      const authorized = sock.authorized;
+      sock.destroy();
+      if (!cert || !cert.subject) return resolve(null);
+      resolve({
+        authorized,
+        authError: authorized ? null : String(sock.authorizationError || ''),
+        subject: cert.subject.CN || null,
+        issuer: cert.issuer && (cert.issuer.O || cert.issuer.CN) || null,
+        validFrom: cert.valid_from, validTo: cert.valid_to,
+        daysLeft: Math.floor((new Date(cert.valid_to) - Date.now()) / 86400000),
+        san: cert.subjectaltname || null,
+        fingerprint256: cert.fingerprint256 || null,
+      });
+    });
+    sock.on('timeout', () => { sock.destroy(); resolve(null); });
+    sock.on('error', () => resolve(null));
+  });
+}
+
+/* ---------- Webhook-Test (Bins) ---------- */
+
+function hookPath(id) { return path.join(HOOK_DIR, id + '.json'); }
+function readHook(id) {
+  try { return JSON.parse(fs.readFileSync(hookPath(id), 'utf8')); } catch (e) { return null; }
+}
+function writeHook(id, rec) {
+  fs.writeFileSync(hookPath(id), JSON.stringify(rec), { mode: 0o600 });
+}
+function hookKeyOk(rec, given) {
+  if (!rec || typeof given !== 'string' || !given) return false;
+  const hash = crypto.createHash('sha256').update(given).digest();
+  const stored = Buffer.from(rec.keyHash, 'hex');
+  return stored.length === hash.length && crypto.timingSafeEqual(stored, hash);
+}
+
+/* Eingehende Anfrage an /h/<id> aufzeichnen. Antwortet immer schlicht mit
+   200 (oder 404/413), leitet nichts weiter und führt nichts aus. */
+function handleHookCapture(req, res, id) {
+  const rec = readHook(id);
+  if (!rec || Date.now() >= rec.expiresAt) {
+    if (rec) { try { fs.unlinkSync(hookPath(id)); } catch (e) { /* egal */ } }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Unbekannt oder abgelaufen');
+  }
+  if (rateLimited(clientIp(req), 'hook-capture', 600)) {
+    res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Zu viele Anfragen');
+  }
+  let size = 0;
+  let done = false;
+  const chunks = [];
+  req.on('data', (c) => {
+    if (done) return;
+    size += c.length;
+    if (size > HOOK_MAX_BODY) {
+      done = true;
+      res.writeHead(413, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Zu groß (max. 64 KB)');
+      req.destroy();
+      return;
+    }
+    chunks.push(c);
+  });
+  req.on('error', () => { done = true; });
+  req.on('end', () => {
+    if (done || res.writableEnded) return;
+    done = true;
+    const headers = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+      // Zugangsdaten nicht im Klartext speichern
+      headers[k] = /^(authorization|cookie|x-api-key)$/i.test(k) ? '•••' : String(v).slice(0, 1024);
+    }
+    const fresh = readHook(id);
+    if (!fresh || Date.now() >= fresh.expiresAt) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Unbekannt oder abgelaufen');
+    }
+    fresh.requests.push({
+      at: Date.now(),
+      method: req.method,
+      path: String(req.url).slice(0, 2048),
+      ip: clientIp(req),
+      headers,
+      body: Buffer.concat(chunks).toString('utf8').slice(0, HOOK_MAX_BODY),
+    });
+    fresh.requests = fresh.requests.slice(-HOOK_MAX_REQUESTS);
+    try { writeHook(id, fresh); } catch (e) { /* best effort */ }
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('OK');
+  });
+}
 
 function handleApi(req, res) {
   const url = req.url.split('?')[0];
@@ -154,7 +354,9 @@ function handleApi(req, res) {
   if (req.method === 'POST' && url === '/api/secret') {
     if (rateLimited(clientIp(req))) return sendJson(res, 429, { error: 'Zu viele Anfragen — später erneut versuchen', code: 'rate_limited' });
     return readBody(req, res, (p) => {
-      if (!p || typeof p.ct !== 'string' || typeof p.iv !== 'string' || !B64.test(p.ct) || !B64.test(p.iv)) {
+      if (!p || typeof p.ct !== 'string' || typeof p.iv !== 'string' || !B64.test(p.ct) || !B64.test(p.iv) ||
+          p.ct.length > 200000 || p.iv.length < 12 || p.iv.length > 32 ||
+          (p.salt !== undefined && (typeof p.salt !== 'string' || p.salt.length > 64))) {
         return sendJson(res, 400, { error: 'Erwartet: { ct, iv, mode, hours? }', code: 'bad_payload' });
       }
       const mode = p.mode === 'hours' ? 'hours' : 'once';
@@ -165,7 +367,8 @@ function handleApi(req, res) {
           return sendJson(res, 400, { error: `Frist zwischen 0,25 und ${MAX_HOURS} Stunden`, code: 'bad_hours', params: { max: MAX_HOURS } });
         }
       }
-      const id = newId();
+      let id = newId();
+      while (fs.existsSync(filePath(id))) id = newId();
       const rec = {
         version: 1,
         created: Date.now(),
@@ -224,20 +427,20 @@ function handleApi(req, res) {
   if (req.method === 'POST' && url === '/api/short') {
     if (rateLimited(clientIp(req))) return sendJson(res, 429, { error: 'Zu viele Anfragen', code: 'rate_limited' });
     return readBody(req, res, (p) => {
-      if (!TOOLS_KEY || !p || typeof p.key !== 'string' ||
-          p.key.length !== TOOLS_KEY.length ||
-          !crypto.timingSafeEqual(Buffer.from(p.key), Buffer.from(TOOLS_KEY))) {
+      if (!p || !keyOk(p.key)) {
         return sendJson(res, 403, { error: 'Schlüssel fehlt oder ist falsch', code: 'bad_key' });
       }
       let target;
       try { target = new URL(String(p.url)); } catch (e) { target = null; }
-      if (!target || !/^https?:$/.test(target.protocol) || String(p.url).length > 4096) {
+      if (!target || !/^https?:$/.test(target.protocol) || target.username || target.password ||
+          String(p.url).length > 4096) {
         return sendJson(res, 400, { error: 'Bitte eine http(s)-Adresse angeben', code: 'bad_url' });
       }
       let code = newId(6);
+      while (fs.existsSync(path.join(SHORT_DIR, code + '.json'))) code = newId(6);
       if (p.code) {
         if (!/^[A-Za-z0-9_-]{3,32}$/.test(p.code)) return sendJson(res, 400, { error: 'Wunschkürzel: 3–32 Zeichen, a–z A–Z 0–9 _ -', code: 'bad_code' });
-        if (['s', 'qr', 'scan', 'secret', 'short', 'textile', 'markup', 'lib', 'api', 'design', 'index'].includes(p.code.toLowerCase()) ||
+        if (RESERVED_CODES.includes(p.code.toLowerCase()) ||
             fs.existsSync(path.join(SHORT_DIR, p.code + '.json'))) {
           return sendJson(res, 409, { error: 'Kürzel ist schon vergeben', code: 'code_taken' });
         }
@@ -255,6 +458,77 @@ function handleApi(req, res) {
     const rec = readShort(m[1]);
     if (!rec) return sendJson(res, 404, { error: 'Unbekanntes Kürzel', code: 'unknown_code' });
     return sendJson(res, 200, rec);
+  }
+
+
+  /* ---------- DNS- und SSL-Check ---------- */
+
+  // POST /api/dns { host } — öffentliche DNS-Einträge + TLS-Zertifikat
+  if (req.method === 'POST' && url === '/api/dns') {
+    if (rateLimited(clientIp(req), 'dns', DNS_LIMIT_PER_HOUR)) {
+      return sendJson(res, 429, { error: 'Zu viele Anfragen — später erneut versuchen', code: 'rate_limited' });
+    }
+    return readBody(req, res, async (p) => {
+      const host = p && typeof p.host === 'string' ? p.host.trim().toLowerCase().replace(/\.$/, '') : '';
+      if (!validHostname(host)) {
+        return sendJson(res, 400, { error: 'Bitte einen öffentlichen Hostnamen angeben (z. B. example.org)', code: 'bad_host' });
+      }
+      try {
+        const result = await dnsLookup(host);
+        const ips = [...result.a, ...result.aaaa];
+        result.privateIps = ips.filter(isPrivateIp);
+        const publicIp = ips.find((ip) => !isPrivateIp(ip));
+        result.tls = publicIp ? await tlsCheck(host, publicIp) : null;
+        return sendJson(res, 200, result);
+      } catch (e) {
+        return sendJson(res, 502, { error: 'Abfrage fehlgeschlagen', code: 'dns_failed' });
+      }
+    });
+  }
+
+  /* ---------- Webhook-Test ---------- */
+
+  // POST /api/hook { key } — Bin anlegen (nur mit Schlüssel, wie Kurzlinks)
+  if (req.method === 'POST' && url === '/api/hook') {
+    if (rateLimited(clientIp(req))) return sendJson(res, 429, { error: 'Zu viele Anfragen', code: 'rate_limited' });
+    return readBody(req, res, (p) => {
+      if (!p || !keyOk(p.key)) return sendJson(res, 403, { error: 'Schlüssel fehlt oder ist falsch', code: 'bad_key' });
+      let id = newId();
+      while (fs.existsSync(hookPath(id))) id = newId();
+      const viewKey = crypto.randomBytes(24).toString('base64url');
+      const rec = {
+        version: 1,
+        created: Date.now(),
+        expiresAt: Date.now() + HOOK_TTL_MS,
+        keyHash: crypto.createHash('sha256').update(viewKey).digest('hex'),
+        requests: [],
+      };
+      writeHook(id, rec);
+      return sendJson(res, 201, { id, viewKey, expiresAt: rec.expiresAt });
+    });
+  }
+
+  // GET /api/hook/<id>?key=<viewKey> — aufgezeichnete Anfragen
+  m = req.method === 'GET' && url.match(/^\/api\/hook\/([A-Za-z0-9]{12})$/);
+  if (m) {
+    const rec = readHook(m[1]);
+    const key = new URL(req.url, 'http://localhost').searchParams.get('key');
+    if (!rec || Date.now() >= rec.expiresAt || !hookKeyOk(rec, key)) {
+      return sendJson(res, 404, { error: 'Unbekannt, abgelaufen oder falscher Schlüssel', code: 'gone' });
+    }
+    return sendJson(res, 200, { created: rec.created, expiresAt: rec.expiresAt, requests: rec.requests });
+  }
+
+  // DELETE /api/hook/<id>?key=<viewKey> — Bin löschen
+  m = req.method === 'DELETE' && url.match(/^\/api\/hook\/([A-Za-z0-9]{12})$/);
+  if (m) {
+    const rec = readHook(m[1]);
+    const key = new URL(req.url, 'http://localhost').searchParams.get('key');
+    if (!rec || !hookKeyOk(rec, key)) {
+      return sendJson(res, 404, { error: 'Unbekannt oder falscher Schlüssel', code: 'gone' });
+    }
+    try { fs.unlinkSync(hookPath(m[1])); } catch (e) { /* schon weg */ }
+    return sendJson(res, 200, { ok: true });
   }
 
   return sendJson(res, 404, { error: 'Unbekannte API-Route' });
@@ -289,7 +563,11 @@ const MIME = {
 };
 
 function serveStatic(req, res) {
-  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  let urlPath;
+  try { urlPath = decodeURIComponent(req.url.split('?')[0]); } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Ungültige Adresse');
+  }
   if (/^\/s\/[A-Za-z0-9]+$/.test(urlPath)) urlPath = '/open.html';   // Geheimnis-Links
   let file;
   if (urlPath.startsWith('/design/')) {
@@ -306,12 +584,20 @@ function serveStatic(req, res) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Nicht gefunden');
   }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  res.writeHead(200, {
+    'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+  });
   fs.createReadStream(file).pipe(res);
 }
 
 http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return handleApi(req, res);
+  const hookMatch = req.url.split('?')[0].match(/^\/h\/([A-Za-z0-9]{12})$/);
+  if (hookMatch) return handleHookCapture(req, res, hookMatch[1]);
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
   const p = req.url.split('?')[0];
   if (p === '/ip' || (p === '/' && isCli(req))) return sendIpText(req, res);
