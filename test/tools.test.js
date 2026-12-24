@@ -384,6 +384,9 @@ test('JWT: dekodieren ohne Verifikation, Fehler bei falschem Format', () => {
   assert.deepEqual(decoded.header, header);
   assert.deepEqual(decoded.payload, payload);
   assert.equal(decoded.signature, 'dGVzdHNpZw');
+  // Originaltext bleibt erhalten, damit große Zahlen nicht gerundet angezeigt werden
+  const big = '{"id":12345678901234567890}';
+  assert.equal(L.decodeJwt(`${b64url(header)}.${Buffer.from(big).toString('base64url')}.sig`).payloadText, big);
 
   for (const bad of ['', 'nur.ein', 'a.b.c.d', '..', `${b64url(header)}..sig`,
     '!!!.eyJhIjoxfQ.sig', `${Buffer.from('kein json').toString('base64url')}.${b64url(payload)}.sig`,

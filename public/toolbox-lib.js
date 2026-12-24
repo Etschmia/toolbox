@@ -874,12 +874,16 @@
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
         throw new Error(`JWT: ${label} muss ein JSON-Objekt sein`);
       }
-      return obj;
+      return { obj, text };
     };
     if (!/^[A-Za-z0-9_-]+$/.test(parts[2])) throw new Error('JWT: Signatur ist kein gültiges Base64url');
+    const header = decodePart(parts[0], 'Header');
+    const payload = decodePart(parts[1], 'Payload');
     return {
-      header: decodePart(parts[0], 'Header'),
-      payload: decodePart(parts[1], 'Payload'),
+      header: header.obj,
+      payload: payload.obj,
+      headerText: header.text,     // Originaltext: für die Anzeige ohne gerundete Zahlen
+      payloadText: payload.text,
       signature: parts[2],
     };
   }
