@@ -72,7 +72,15 @@ tools.martuni.de {
 			roll_keep_for 90d
 			mode 640
 		}
-		format json
+		# Request-Header nicht loggen: An /h/* schicken Dienste ihre Zugangsdaten
+		# in beliebigen Headern (X-Gitlab-Token usw.); Caddy schwärzt von sich aus
+		# nur Authorization, Proxy-Authorization, Cookie und Set-Cookie.
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+			}
+		}
 	}
 }
 

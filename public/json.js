@@ -86,19 +86,15 @@ function runJson(action, silent) {
     showOk(t('json.valid', { type: t(typeKey(value)) }));
     return;
   }
+  const L = lib();
+  if (!L) return;
   showOk(null);
-  const indent = $('indent').value === 'tab' ? '\t' : Number($('indent').value);
-  showSingle(action === 'minify' ? JSON.stringify(value) : JSON.stringify(value, null, indent));
+  const indent = $('indent').value === 'tab' ? '\t' : ' '.repeat(Number($('indent').value));
+  // Auf Textebene formatieren: JSON.stringify(value) würde große Zahlen runden.
+  showSingle(L.formatJson(input.value, action === 'minify' ? '' : indent));
 }
 
 /* --- JWT (nur dekodieren, keine Signaturprüfung!) --- */
-
-function asPrettyJson(v) {
-  if (typeof v === 'string') {
-    try { return JSON.stringify(JSON.parse(v), null, 2); } catch (e) { return v; }
-  }
-  return JSON.stringify(v, null, 2);
-}
 
 function runJwt() {
   const L = lib();
@@ -112,7 +108,10 @@ function runJwt() {
   }
   showError(null);
   showOk(null);
-  jwtTexts = { header: asPrettyJson(decoded.header), payload: asPrettyJson(decoded.payload) };
+  jwtTexts = {
+    header: L.formatJson(decoded.headerText, '  '),
+    payload: L.formatJson(decoded.payloadText, '  '),
+  };
   $('jwt-header').textContent = jwtTexts.header;
   $('jwt-payload').textContent = jwtTexts.payload;
   $('result').hidden = false;

@@ -30,7 +30,7 @@ dependency-freier Node-Server, Caddy davor, Depot Design System).
 
 Statuszeile (Footer jeder Seite): eigene IP (über `/api/ip`) und Browserkennung.
 
-Link-Formate: Geheimnisse `/s/<12 Zeichen>#<key>`, Kurzlinks `/<3–32 Zeichen>`, Webhook-Bins `/h/<12 Zeichen>` (Ansichtsschlüssel nur im Browser).
+Link-Formate: Geheimnisse `/s/<12 Zeichen>#<key>`, Kurzlinks `/<3–32 Zeichen>`, Webhook-Bins `/h/<12 Zeichen>` (Ansichtsschlüssel nur im Browser; an die API geht er als `Authorization: Bearer …`, nicht in der URL, damit er nicht im Access-Log landet).
 
 ## Sicherheit / Datenfluss (Geheimnis)
 

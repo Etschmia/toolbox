@@ -3,6 +3,8 @@
 
 buildTopbar('nav.secret');
 const $ = (id) => document.getElementById(id);
+// Verschlüsselt und base64-kodiert passt das in das 256-KB-Limit des Servers
+const MAX_TEXT_BYTES = 190000;
 let currentId = null;
 let lastResult = null; // { mode, hours, pass } — für den Hinweistext beim Sprachwechsel
 
@@ -25,7 +27,7 @@ $('form').addEventListener('submit', async (ev) => {
   showErr('');
   const text = $('secret').value;
   if (!text.trim()) return;
-  if (text.length > 100000) return showErr(t('secret.tooLong'));
+  if (new TextEncoder().encode(text).length > MAX_TEXT_BYTES) return showErr(t('secret.tooLong'));
   const mode = document.querySelector('input[name=mode]:checked').value;
   const hours = Number($('hours').value);
   const pass = $('pass').value;

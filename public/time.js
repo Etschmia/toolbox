@@ -15,15 +15,19 @@ function showErr(id, key, params) {
   box.textContent = key ? t(key, params) : '';
 }
 
+/* Einzelfelder statt dateStyle/timeStyle: Intl wirft einen TypeError, wenn
+   man diese mit weekday oder timeZoneName kombiniert. */
+const DATE_TIME_FIELDS = {
+  year: 'numeric', month: 'short', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+};
 function fmtInZone(date, timeZone) {
   return new Intl.DateTimeFormat(I18N.locale, {
-    timeZone, dateStyle: 'medium', timeStyle: 'medium', timeZoneName: 'shortOffset',
+    ...DATE_TIME_FIELDS, timeZone, timeZoneName: 'shortOffset',
   }).format(date);
 }
 function fmtLocal(date) {
-  return date.toLocaleString(I18N.locale, {
-    weekday: 'short', dateStyle: 'medium', timeStyle: 'medium',
-  });
+  return date.toLocaleString(I18N.locale, { ...DATE_TIME_FIELDS, weekday: 'short' });
 }
 
 /* --- Unix-Zeitstempel ⇄ Datum --- */
@@ -114,7 +118,10 @@ const FALLBACK_ZONES = [
 
 function zoneList() {
   try {
-    if (Intl.supportedValuesOf) return Intl.supportedValuesOf('timeZone');
+    if (Intl.supportedValuesOf) {
+      const zones = Intl.supportedValuesOf('timeZone');
+      return zones.includes('UTC') ? zones : ['UTC', ...zones];   // V8 lässt UTC aus
+    }
   } catch (e) { /* Fallback unten */ }
   return FALLBACK_ZONES;
 }

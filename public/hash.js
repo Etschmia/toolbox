@@ -32,9 +32,27 @@ function showSource() {
     : t('hash.sourceText', { size: fmtSize(new TextEncoder().encode($('text').value).length) });
 }
 
-async function compute(bytes) {
-  const mine = ++seq;
+/* Neue Berechnung beginnen: macht alle laufenden ungültig. */
+function begin() {
+  clearTimeout(timer);
   $('err').hidden = true;
+  return ++seq;
+}
+
+function clearHashes() {
+  hashes = null;
+  $('results').hidden = true;
+  verdict();
+}
+
+function fail(e) {
+  console.warn(e);
+  clearHashes();
+  $('err').textContent = t('hash.err');
+  $('err').hidden = false;
+}
+
+async function compute(bytes, mine) {
   try {
     const [h256, h512] = await Promise.all([
       crypto.subtle.digest('SHA-256', bytes),
@@ -46,25 +64,24 @@ async function compute(bytes) {
     $('out-512').textContent = hashes['SHA-512'];
     $('results').hidden = false;
   } catch (e) {
-    if (mine !== seq) return;
-    console.warn(e);
-    hashes = null;
-    $('results').hidden = true;
-    $('err').textContent = t('hash.err');
-    $('err').hidden = false;
+    if (mine === seq) fail(e);
+    return;
   }
   verdict();
 }
 
 function fromText() {
+  const mine = begin();
   source = { kind: 'text' };
   $('warn').hidden = true;
   showSource();
-  compute(new TextEncoder().encode($('text').value));
+  compute(new TextEncoder().encode($('text').value), mine);
 }
 
 async function fromFile(file) {
   if (!file) return;
+  const mine = begin();
+  clearHashes();
   source = { kind: 'file', name: file.name, size: file.size };
   showSource();
   if (file.size > WARN_BYTES) {
@@ -73,20 +90,22 @@ async function fromFile(file) {
   } else {
     $('warn').hidden = true;
   }
+  let bytes;
   try {
-    compute(await file.arrayBuffer());
+    bytes = await file.arrayBuffer();
   } catch (e) {
-    console.warn(e);
-    $('err').textContent = t('hash.err');
-    $('err').hidden = false;
+    if (mine === seq) fail(e);
+    return;
   }
+  if (mine === seq) compute(bytes, mine);
 }
 
 function verdict() {
   const box = $('verdict');
-  const want = $('expected').value.toLowerCase().replace(/[^0-9a-f]/g, '');
-  if (!want || !hashes) { box.hidden = true; return; }
-  const algo = Object.keys(hashes).find((k) => hashes[k] === want);
+  const input = $('expected').value;
+  if (!input.trim() || !hashes) { box.hidden = true; return; }
+  const want = ToolboxLib.extractHashes(input);
+  const algo = Object.keys(hashes).find((k) => want.includes(hashes[k]));
   box.className = 'alert ' + (algo ? 'alert-ok' : 'alert-err');
   box.textContent = algo ? t('hash.match', { algo }) : t('hash.noMatch');
   box.hidden = false;

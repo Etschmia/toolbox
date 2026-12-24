@@ -74,8 +74,9 @@
   /* parseCron("30 3 * * MON-FRI") →
      { minute:[30], hour:[3], dom:[1..31], month:[1..12], dow:[1,2,3,4,5],
        domRestricted:false, dowRestricted:true }
-     „Restricted“ heißt: Feld ist nicht exakt „*“ (also auch „* /2“ oder „1-31“
-     zählen als eingeschränkt — wie bei Vixie-Cron für die ODER-Regel unten). */
+     „Restricted“ heißt wie bei Vixie-Cron: Feld beginnt nicht mit „*“. Auch
+     „* /2“ gilt also als Stern (UND-Regel unten), „1-31“ als eingeschränkt.
+     fixedTime: weder Minute noch Stunde beginnen mit „*“. */
   function parseCron(expr) {
     if (typeof expr !== 'string' || !expr.trim()) throw new Error('Cron: Ausdruck fehlt (5 Felder erwartet: Minute Stunde Tag Monat Wochentag)');
     const parts = expr.trim().split(/\s+/);
@@ -84,14 +85,18 @@
     }
     const out = {};
     CRON_FIELDS.forEach((field, i) => { out[field.key] = parseCronField(parts[i], field); });
-    out.domRestricted = parts[2] !== '*';
-    out.dowRestricted = parts[4] !== '*';
+    out.domRestricted = !parts[2].startsWith('*');
+    out.dowRestricted = !parts[4].startsWith('*');
+    out.fixedTime = !parts[0].startsWith('*') && !parts[1].startsWith('*');
     return out;
   }
 
   /* Nächste Ausführungen strikt nach fromDate, in lokaler Zeit.
      DOM/DOW-Semantik wie Vixie-Cron: sind Tag und Wochentag beide
      eingeschränkt, genügt eines von beiden (ODER), sonst gilt UND.
+     Zeitumstellung: Innerhalb eines Tages wird in absoluter Zeit gerechnet,
+     damit eine doppelte Stunde zweimal durchlaufen wird. Jobs mit fester
+     Uhrzeit laufen darin wie bei Vixie-Cron nur einmal.
      Suche mit Sprüngen (Monat/Tag/Stunde), Obergrenze 8 Jahre je Treffer
      (deckt auch 29. Februar über eine Nicht-Schaltjahr-Grenze ab). */
   function cronNext(exprOrParsed, fromDate, count) {
@@ -110,7 +115,12 @@
     const nextIn = (sorted, v) => { for (const x of sorted) if (x > v) return x; return null; };
 
     const results = [];
-    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate(), from.getHours(), from.getMinutes() + 1, 0, 0);
+    const MIN = 60000;
+    const d = new Date((Math.floor(from.getTime() / MIN) + 1) * MIN);
+    const skip = (minutes) => d.setTime(d.getTime() + minutes * MIN);
+    // Zweites Vorkommen einer Uhrzeit? (Der Konstruktor liefert stets das erste.)
+    const isRepeat = () => new Date(d.getFullYear(), d.getMonth(), d.getDate(),
+      d.getHours(), d.getMinutes()).getTime() < d.getTime();
     let limit = new Date(d.getFullYear() + 8, d.getMonth(), d.getDate());
     let guard = 0;
     while (results.length < n) {
@@ -123,20 +133,18 @@
       const dayMatch = (p.domRestricted && p.dowRestricted) ? (domMatch || dowMatch) : (domMatch && dowMatch);
       if (!dayMatch) { d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); continue; }
       if (!hourSet.has(d.getHours())) {
-        const nh = nextIn(p.hour, d.getHours());
-        if (nh == null) { d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); }
-        else d.setHours(nh, 0, 0, 0);
+        skip(60 - d.getMinutes()); // zur nächsten vollen Stunde
         continue;
       }
       if (!minuteSet.has(d.getMinutes())) {
         const nm = nextIn(p.minute, d.getMinutes());
-        if (nm == null) { d.setHours(d.getHours() + 1, 0, 0, 0); }
-        else d.setMinutes(nm, 0, 0);
+        skip((nm == null ? 60 : nm) - d.getMinutes());
         continue;
       }
+      if (p.fixedTime && isRepeat()) { skip(1); continue; }
       results.push(new Date(d.getTime()));
       limit = new Date(d.getFullYear() + 8, d.getMonth(), d.getDate());
-      d.setMinutes(d.getMinutes() + 1, 0, 0);
+      skip(1);
     }
     return results;
   }
@@ -152,7 +160,13 @@
   const pad2 = (v) => String(v).padStart(2, '0');
   const isFull = (arr, lo, hi) => arr.length === hi - lo + 1 && arr[0] === lo && arr[arr.length - 1] === hi;
   const isContiguous = (arr) => arr.every((v, i) => i === 0 || v === arr[i - 1] + 1);
-  const stepOf = (text) => { const m = text.match(/^\*\/(\d+)$/); return m ? parseInt(m[1], 10) : null; };
+  /* Schrittweite von „* /n“, aber nur wenn sie glatt aufgeht: Cron beginnt
+     jede Stunde bzw. jeden Tag neu, „* /45“ ist also nicht „alle 45 Minuten“. */
+  const stepOf = (text, size) => {
+    const m = text.match(/^\*\/(\d+)$/);
+    const n = m ? parseInt(m[1], 10) : 0;
+    return n && size % n === 0 ? n : null;
+  };
   const joinList = (items, lang) => items.length <= 1 ? (items[0] || '')
     : items.slice(0, -1).join(', ') + (lang === 'de' ? ' und ' : ' and ') + items[items.length - 1];
 
@@ -165,13 +179,14 @@
     const de = L === 'de';
 
     // Zeit-Teil
-    const minStep = stepOf(fields[0]), hourStep = stepOf(fields[1]);
+    const minStep = stepOf(fields[0], 60), hourStep = stepOf(fields[1], 24);
     const minFull = isFull(p.minute, 0, 59), hourFull = isFull(p.hour, 0, 23);
     let time = null, everyMinute = false;
     if (minFull && hourFull) { time = de ? 'Jede Minute' : 'Every minute'; everyMinute = true; }
     else if (minStep && hourFull) time = de ? `Alle ${minStep} Minuten` : `Every ${minStep} minutes`;
     else if (p.minute.length === 1 && p.hour.length === 1) time = `${pad2(p.hour[0])}:${pad2(p.minute[0])}`;
     else if (p.minute.length === 1 && hourFull) time = de ? `Jede Stunde zur Minute ${p.minute[0]}` : `Every hour at minute ${p.minute[0]}`;
+    else if (hourFull) time = (de ? 'Jede Stunde zu den Minuten ' : 'Every hour at minutes ') + joinList(p.minute.map(String), L);
     else if (p.minute.length === 1 && hourStep) time = de ? `Alle ${hourStep} Stunden zur Minute ${p.minute[0]}` : `Every ${hourStep} hours at minute ${p.minute[0]}`;
     else if (minStep && p.hour.length === 1) time = de ? `Alle ${minStep} Minuten in der Stunde ${pad2(p.hour[0])}` : `Every ${minStep} minutes during hour ${pad2(p.hour[0])}`;
     else if (p.hour.length === 1) time = joinList(p.minute.map((m) => `${pad2(p.hour[0])}:${pad2(m)}`), L);
@@ -193,8 +208,13 @@
     if (p.domRestricted && p.dowRestricted) {
       // ODER-Semantik ehrlich benennen
       day = domPart() + (de ? ' oder ' : ' or ') + dowPart() + 's';
-    } else if (p.dowRestricted) day = dowPart();
-    else if (p.domRestricted) day = domPart();
+    } else {
+      // UND-Semantik (mindestens ein Feld beginnt mit „*“, z. B. „* /2“)
+      const domLimited = !isFull(p.dom, 1, 31), dowLimited = !isFull(p.dow, 0, 6);
+      if (domLimited && dowLimited) day = domPart() + (de ? ', aber nur ' : ', but only on ') + dowPart();
+      else if (dowLimited) day = dowPart();
+      else if (domLimited) day = domPart();
+    }
 
     let month = null;
     if (!isFull(p.month, 1, 12)) {
@@ -854,17 +874,64 @@
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
         throw new Error(`JWT: ${label} muss ein JSON-Objekt sein`);
       }
-      return obj;
+      return { obj, text };
     };
     if (!/^[A-Za-z0-9_-]+$/.test(parts[2])) throw new Error('JWT: Signatur ist kein gültiges Base64url');
+    const header = decodePart(parts[0], 'Header');
+    const payload = decodePart(parts[1], 'Payload');
     return {
-      header: decodePart(parts[0], 'Header'),
-      payload: decodePart(parts[1], 'Payload'),
+      header: header.obj,
+      payload: payload.obj,
+      headerText: header.text,     // Originaltext: für die Anzeige ohne gerundete Zahlen
+      payloadText: payload.text,
       signature: parts[2],
     };
   }
 
+  /* ================================================================
+     JSON formatieren, Prüfsummen erkennen
+     ================================================================ */
+
+  /* Gültiges JSON neu einrücken (indent '' = minifizieren), ohne Werte zu
+     verändern: Zahlen- und String-Literale werden unverändert übernommen.
+     JSON.parse + stringify würde z. B. Ganzzahlen über 2^53 runden. */
+  function formatJson(text, indent) {
+    JSON.parse(text); // wirft bei ungültiger Eingabe; danach reicht einfaches Zerlegen
+    const tokens = text.match(/"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g);
+    const out = [];
+    let depth = 0;
+    const newline = () => { if (indent) out.push('\n', indent.repeat(depth)); };
+    tokens.forEach((tok, i) => {
+      if (tok === '{' || tok === '[') {
+        out.push(tok);
+        depth++;
+        if (tokens[i + 1] !== '}' && tokens[i + 1] !== ']') newline();
+      } else if (tok === '}' || tok === ']') {
+        depth--;
+        if (tokens[i - 1] !== '{' && tokens[i - 1] !== '[') newline();
+        out.push(tok);
+      } else if (tok === ',') { out.push(tok); newline(); }
+      else if (tok === ':') out.push(indent ? ': ' : ':');
+      else out.push(tok);
+    });
+    return out.join('');
+  }
+
+  /* SHA-256-/SHA-512-Werte (Hex, klein) aus einer Eingabe ziehen — auch aus
+     „<hash>  datei.iso“, „SHA256:<hash>“ oder gruppiert („ab:cd:…“). */
+  function extractHashes(input) {
+    const isHash = (s) => /^(?:[0-9a-f]{64}|[0-9a-f]{128})$/.test(s);
+    const s = String(input == null ? '' : input).toLowerCase();
+    const found = s.split(/[^0-9a-z]+/).filter(isHash);
+    if (!found.length && /^[0-9a-f\s:-]+$/.test(s)) {
+      const joined = s.replace(/[^0-9a-f]/g, '');
+      if (isHash(joined)) found.push(joined);
+    }
+    return found;
+  }
+
   return {
+    formatJson, extractHashes,
     parseCron, cronNext, describeCron,
     diffLines,
     passwordEntropy, passphraseEntropy, generatePassword, passwordPoolSize, WORDLIST,

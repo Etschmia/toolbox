@@ -94,13 +94,20 @@ function render() {
 function schedule() { clearTimeout(timer); timer = setTimeout(render, 120); }
 
 /* Ganztägig: Eingabefelder zwischen datetime-local und date umschalten */
+const savedTimes = { start: '09:00', end: '10:00' };   // Uhrzeiten während „ganztägig“
 $('allday').addEventListener('change', () => {
   const allDay = $('allday').checked;
   for (const id of ['start', 'end']) {
     const input = $(id);
     const v = input.value;
+    if (allDay && v) savedTimes[id] = v.slice(11);
     input.type = allDay ? 'date' : 'datetime-local';
-    input.value = allDay ? v.slice(0, 10) : (v ? v + 'T09:00' : v);
+    input.value = allDay ? v.slice(0, 10) : (v ? v + 'T' + savedTimes[id] : v);
+  }
+  // Wurde das Datum zwischendurch geändert, kann das Ende vor dem Beginn liegen
+  if (!allDay && $('start').value && $('end').value.slice(0, 10) === $('start').value.slice(0, 10) &&
+      $('end').value <= $('start').value) {
+    $('end').value = localValue(new Date(new Date($('start').value).getTime() + 3600e3));
   }
   render();
 });
