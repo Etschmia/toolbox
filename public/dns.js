@@ -28,8 +28,13 @@ function render(j) {
     ['MX', (j.mx || []).map((m) => `${m.priority} ${m.exchange}`)],
     ['NS', j.ns], ['TXT', j.txt], ['SPF', j.spf], ['DMARC', j.dmarc],
   ]);
+  const failed = j.failed || [];
   if (table.rows.length) body.append(table);
-  else body.append(el('p', { class: 'hint' }, t('dns.none')));
+  else if (!failed.length) body.append(el('p', { class: 'hint' }, t('dns.none')));
+  if (failed.length) {
+    body.append(el('div', { class: 'alert alert-warn', style: 'margin-top:14px' },
+      el('span', {}, t('dns.failed', { types: failed.join(', ') }))));
+  }
   if (j.privateIps && j.privateIps.length) {
     body.append(el('div', { class: 'alert alert-warn', style: 'margin-top:14px' },
       el('span', {}, t('dns.private', { ips: j.privateIps.join(', ') }))));
@@ -53,7 +58,9 @@ function render(j) {
       tlsBox.append(el('div', { class: 'alert alert-warn' }, el('span', {}, t('dns.tlsSoon', { n: c.daysLeft }))));
     }
   } else {
-    tlsBox.append(el('p', { class: 'hint' }, t('dns.tlsNone')));
+    // Ohne Adresse wegen fehlgeschlagener Abfrage wurde TLS gar nicht geprüft
+    const unchecked = !j.a.length && !j.aaaa.length && (failed.includes('A') || failed.includes('AAAA'));
+    tlsBox.append(el('p', { class: 'hint' }, t(unchecked ? 'dns.tlsUnchecked' : 'dns.tlsNone')));
   }
   body.append(tlsBox);
   $('result').hidden = false;

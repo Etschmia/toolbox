@@ -71,6 +71,7 @@ async function loadFile(file) {
   source = decoded;
   fileInfo = { name: file.name || 'bild', size: file.size, type: file.type || '—', width, height };
   showError(null);
+  clearResult();   // gehört noch zur vorigen Datei
 
   if (origUrl) URL.revokeObjectURL(origUrl);
   origUrl = URL.createObjectURL(file);
@@ -81,6 +82,13 @@ async function loadFile(file) {
   $('empty').hidden = true;
   renderOrigMeta();
   render();
+}
+
+function clearResult() {
+  if (resultUrl) URL.revokeObjectURL(resultUrl);
+  resultBlob = resultUrl = resultInfo = null;
+  $('result-img').removeAttribute('src');
+  $('result').hidden = true;
 }
 
 function renderOrigMeta() {
@@ -126,7 +134,8 @@ async function render() {
   const quality = f === 'image/png' ? undefined : Number($('quality').value) / 100;
   const blob = await new Promise((ok) => canvas.toBlob(ok, f, quality));
   if (seq !== renderSeq) return;   // inzwischen neu gerendert
-  if (!blob) { showError('image.loadFail'); return; }
+  if (!blob) { clearResult(); showError('image.exportFail'); return; }
+  showError(null);
 
   resultBlob = blob;
   resultInfo = { width, height, size: blob.size, type: blob.type, wantedType: f };

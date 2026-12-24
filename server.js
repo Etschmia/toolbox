@@ -210,18 +210,25 @@ function withTimeout(promise, ms) {
 }
 
 async function dnsLookup(host) {
-  const q = async (fn) => {
-    try { return await withTimeout(fn(), 4000); } catch (e) { return null; }
+  /* Nur „gibt es nicht“ zählt als leer. Timeouts, SERVFAIL usw. werden je
+     Typ gemeldet; schlägt alles fehl, wirft die Funktion (→ dns_failed). */
+  const failed = [];
+  const q = async (type, fn) => {
+    try { return await withTimeout(fn(), 4000); } catch (e) {
+      if (e.code !== 'ENODATA' && e.code !== 'ENOTFOUND') failed.push(type);
+      return null;
+    }
   };
   const [a, aaaa, mx, txt, cname, ns, dmarc] = await Promise.all([
-    q(() => dns.promises.resolve4(host)),
-    q(() => dns.promises.resolve6(host)),
-    q(() => dns.promises.resolveMx(host)),
-    q(() => dns.promises.resolveTxt(host)),
-    q(() => dns.promises.resolveCname(host)),
-    q(() => dns.promises.resolveNs(host)),
-    q(() => dns.promises.resolveTxt('_dmarc.' + host)),
+    q('A', () => dns.promises.resolve4(host)),
+    q('AAAA', () => dns.promises.resolve6(host)),
+    q('MX', () => dns.promises.resolveMx(host)),
+    q('TXT', () => dns.promises.resolveTxt(host)),
+    q('CNAME', () => dns.promises.resolveCname(host)),
+    q('NS', () => dns.promises.resolveNs(host)),
+    q('DMARC', () => dns.promises.resolveTxt('_dmarc.' + host)),
   ]);
+  if (failed.length === 7) throw new Error('DNS-Abfrage fehlgeschlagen');
   const txtFlat = (txt || []).map((r) => r.join(''));
   return {
     host,
@@ -231,6 +238,7 @@ async function dnsLookup(host) {
     spf: txtFlat.filter((r) => /^v=spf1/i.test(r)),
     dmarc: (dmarc || []).map((r) => r.join('')).filter((r) => /^v=DMARC1/i.test(r)),
     cname: cname || [], ns: ns || [],
+    failed,
   };
 }
 
@@ -275,6 +283,16 @@ function hookKeyOk(rec, given) {
   return stored.length === hash.length && crypto.timingSafeEqual(stored, hash);
 }
 
+/* Ansichtsschlüssel aus „Authorization: Bearer <viewKey>“. Bewusst nicht aus
+   der URL: Die steht im Access-Log; diesen Header schwärzt Caddy dort. */
+function hookViewKey(req) {
+  const h = /^Bearer (\S+)$/i.exec(req.headers.authorization || '');
+  return h ? h[1] : null;
+}
+
+/* Header, deren Wert vermutlich Zugangsdaten enthält */
+const SECRET_HEADER = /cookie|authoriz|authentic|(^|[-_])auth([-_]|$)|token|secret|passw|credential|(api|access|private)[-_]?key/i;
+
 /* Eingehende Anfrage an /h/<id> aufzeichnen. Antwortet immer schlicht mit
    200 (oder 404/413), leitet nichts weiter und führt nichts aus. */
 function handleHookCapture(req, res, id) {
@@ -310,7 +328,7 @@ function handleHookCapture(req, res, id) {
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) {
       // Zugangsdaten nicht im Klartext speichern
-      headers[k] = /^(authorization|cookie|x-api-key)$/i.test(k) ? '•••' : String(v).slice(0, 1024);
+      headers[k] = SECRET_HEADER.test(k) ? '•••' : String(v).slice(0, 1024);
     }
     const fresh = readHook(id);
     if (!fresh || Date.now() >= fresh.expiresAt) {
@@ -346,7 +364,7 @@ function handleApi(req, res) {
     if (rateLimited(clientIp(req))) return sendJson(res, 429, { error: 'Zu viele Anfragen — später erneut versuchen', code: 'rate_limited' });
     return readBody(req, res, (p) => {
       if (!p || typeof p.ct !== 'string' || typeof p.iv !== 'string' || !B64.test(p.ct) || !B64.test(p.iv) ||
-          p.ct.length > 200000 || p.iv.length < 12 || p.iv.length > 32 ||
+          p.ct.length > MAX_BODY || p.iv.length < 12 || p.iv.length > 32 ||
           (p.salt !== undefined && (typeof p.salt !== 'string' || p.salt.length > 64))) {
         return sendJson(res, 400, { error: 'Erwartet: { ct, iv, mode, hours? }', code: 'bad_payload' });
       }
@@ -499,23 +517,21 @@ function handleApi(req, res) {
     });
   }
 
-  // GET /api/hook/<id>?key=<viewKey> — aufgezeichnete Anfragen
+  // GET /api/hook/<id> (Authorization: Bearer <viewKey>) — aufgezeichnete Anfragen
   m = req.method === 'GET' && url.match(/^\/api\/hook\/([A-Za-z0-9]{12})$/);
   if (m) {
     const rec = readHook(m[1]);
-    const key = new URL(req.url, 'http://localhost').searchParams.get('key');
-    if (!rec || Date.now() >= rec.expiresAt || !hookKeyOk(rec, key)) {
+    if (!rec || Date.now() >= rec.expiresAt || !hookKeyOk(rec, hookViewKey(req))) {
       return sendJson(res, 404, { error: 'Unbekannt, abgelaufen oder falscher Schlüssel', code: 'gone' });
     }
     return sendJson(res, 200, { created: rec.created, expiresAt: rec.expiresAt, requests: rec.requests });
   }
 
-  // DELETE /api/hook/<id>?key=<viewKey> — Bin löschen
+  // DELETE /api/hook/<id> (Authorization: Bearer <viewKey>) — Bin löschen
   m = req.method === 'DELETE' && url.match(/^\/api\/hook\/([A-Za-z0-9]{12})$/);
   if (m) {
     const rec = readHook(m[1]);
-    const key = new URL(req.url, 'http://localhost').searchParams.get('key');
-    if (!rec || !hookKeyOk(rec, key)) {
+    if (!rec || !hookKeyOk(rec, hookViewKey(req))) {
       return sendJson(res, 404, { error: 'Unbekannt oder falscher Schlüssel', code: 'gone' });
     }
     try { fs.unlinkSync(hookPath(m[1])); } catch (e) { /* schon weg */ }

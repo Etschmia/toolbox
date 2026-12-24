@@ -86,9 +86,12 @@ function runJson(action, silent) {
     showOk(t('json.valid', { type: t(typeKey(value)) }));
     return;
   }
+  const L = lib();
+  if (!L) return;
   showOk(null);
-  const indent = $('indent').value === 'tab' ? '\t' : Number($('indent').value);
-  showSingle(action === 'minify' ? JSON.stringify(value) : JSON.stringify(value, null, indent));
+  const indent = $('indent').value === 'tab' ? '\t' : ' '.repeat(Number($('indent').value));
+  // Auf Textebene formatieren: JSON.stringify(value) würde große Zahlen runden.
+  showSingle(L.formatJson(input.value, action === 'minify' ? '' : indent));
 }
 
 /* --- JWT (nur dekodieren, keine Signaturprüfung!) --- */

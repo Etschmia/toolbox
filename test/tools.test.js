@@ -391,3 +391,56 @@ test('JWT: dekodieren ohne Verifikation, Fehler bei falschem Format', () => {
     assert.throws(() => L.decodeJwt(bad), Error, String(bad));
   }
 });
+
+/* ---------------- Regressionen aus dem Code-Review ---------------- */
+
+test('Cron: Feld mit führendem * zählt als Stern (UND-Regel wie Vixie)', () => {
+  assert.deepEqual(L.cronNext('0 0 */2 * 1', local(2026, 12, 1), 2).map(fmt),
+    [[2026, 12, 7, 0, 0], [2026, 12, 21, 0, 0]]);
+  assert.match(L.describeCron('0 0 */2 * 1', 'de'), /aber nur Montag um 00:00$/);
+  assert.match(L.describeCron('0 0 */10 * *', 'de'), /^Am 1\., 11\., 21\. und 31\. Tag des Monats/);
+});
+
+test('Cron: Beschreibung bei nicht glatt teilbaren Schritten', () => {
+  assert.equal(L.describeCron('*/45 * * * *', 'de'), 'Jede Stunde zu den Minuten 0 und 45');
+  assert.equal(L.describeCron('*/90 * * * *', 'en'), 'Every hour at minute 0');
+  assert.equal(L.describeCron('0 */5 * * *', 'de'), 'Täglich um 00:00, 05:00, 10:00, 15:00 und 20:00');
+  assert.equal(L.describeCron('0 */6 * * *', 'de'), 'Alle 6 Stunden zur Minute 0');
+});
+
+test('Cron: Zeitumstellung', () => {
+  const old = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    const iso = (e, from, n) => L.cronNext(e, new Date(from), n).map((d) => d.toISOString().slice(0, 16));
+    assert.deepEqual(iso('*/30 * * * *', '2026-10-25T01:10:00Z', 2), ['2026-10-25T01:30', '2026-10-25T02:00']);
+    assert.deepEqual(iso('*/30 * * * *', '2026-10-24T23:59:00Z', 5),
+      ['2026-10-25T00:00', '2026-10-25T00:30', '2026-10-25T01:00', '2026-10-25T01:30', '2026-10-25T02:00']);
+    // feste Uhrzeit läuft in der doppelten Stunde nur einmal
+    assert.deepEqual(iso('30 2 * * *', '2026-10-24T22:00:00Z', 2), ['2026-10-25T00:30', '2026-10-26T01:30']);
+    assert.deepEqual(iso('0 * * * *', '2026-03-29T00:30:00Z', 2), ['2026-03-29T01:00', '2026-03-29T02:00']);
+  } finally {
+    if (old === undefined) delete process.env.TZ; else process.env.TZ = old;
+  }
+});
+
+test('JSON: Formatieren verändert keine Werte', () => {
+  assert.equal(L.formatJson('{"id":12345678901234567890, "x":1.10}', ''), '{"id":12345678901234567890,"x":1.10}');
+  const v = { a: [1, -2.5e3, { b: 'x, "y": {[\\' }], leer: {}, l: [], n: null, t: true, 'ü:': '' };
+  for (const indent of ['  ', '\t', '']) {
+    assert.equal(L.formatJson(JSON.stringify(v, null, 3), indent), JSON.stringify(v, null, indent));
+  }
+  assert.equal(L.formatJson(' 42 ', '  '), '42');
+  assert.throws(() => L.formatJson('{a:1}', '  '), SyntaxError);
+});
+
+test('Prüfsummen aus üblichen Schreibweisen', () => {
+  const h = 'ab12'.repeat(16), h512 = 'cd34'.repeat(32);
+  for (const s of [h, h.toUpperCase(), `${h}  debian.iso`, `SHA256:${h}`, `SHA256 (debian.iso) = ${h}`,
+    h.match(/../g).join(':'), h.slice(0, 32) + '\n' + h.slice(32)]) {
+    assert.deepEqual(L.extractHashes(s), [h], s);
+  }
+  assert.deepEqual(L.extractHashes(h512 + ' *a.iso'), [h512]);
+  assert.deepEqual(L.extractHashes(h.slice(1)), []);
+  assert.deepEqual(L.extractHashes(''), []);
+});
